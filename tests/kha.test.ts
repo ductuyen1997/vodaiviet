@@ -24,7 +24,7 @@ describe('Khá Bảnh', () => {
       const s = vs(1); s.f[0].x = x; s.f[1].x = x + 1.2 * dir; run(s, 40); const n = { jam: 0, cough: 0, spit: 0 };
       run(s, 2, { p: true, k: true });
       for (let i = 0; i < 320; i++) { s.step(I(), I()); for (const e of s.events) if (e.type === 'garlic') n[e.what]++; if (s.f[1].state === 'thrown') expect(Math.abs(s.f[1].x)).toBeLessThanOrEqual(RING); }
-      expect(n).toEqual({ jam: GARLIC.jams, cough: 3, spit: 1 }); expect(s.f[1].hp).toBe(MAX_HP - MOVES.garlic.damage); expect(s.f.map(f => f.state), `đứng ở ${x}`).toEqual(['idle', Math.abs(x) < 1 ? 'idle' : 'ringout']);
+      expect(n).toEqual({ jam: GARLIC.jams, cough: 3, spit: 1 }); expect(s.f[1].hp).toBe(MAX_HP - MOVES.garlic.damage); expect(s.f.map(f => f.state), `đứng ở ${x}`).toEqual(Math.abs(x) < 1 ? ['idle', 'idle'] : ['win', 'ringout']);
     }
     const d = vs(1); run(d, 2, { p: true, k: true }, { d: true }); run(d, 70, {}, { d: true }); expect(d.f[1].hp).toBe(MAX_HP);
   });

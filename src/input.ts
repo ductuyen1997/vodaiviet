@@ -9,6 +9,8 @@ const tapped = new Set<string>();
 export function listen(onKey: (code: string) => boolean, inGame: (code: string) => boolean) {
   addEventListener('keydown', e => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
+    // đang gõ vào ô chữ thì chữ là chữ, không phải phím chơi
+    if (e.target instanceof HTMLInputElement && e.code !== 'Escape') return;
     if (!e.repeat && onKey(e.code)) { e.preventDefault(); return; }
     down.add(e.code); tapped.add(e.code);
     if (e.code.startsWith('Arrow') || inGame(e.code)) e.preventDefault();

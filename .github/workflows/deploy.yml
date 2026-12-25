@@ -29,6 +29,9 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+        env:
+          # địa chỉ máy chủ ghép cặp (Settings → Variables → LOBBY_URL); để trống thì game ẩn mục Chơi online
+          VITE_LOBBY: ${{ vars.LOBBY_URL }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

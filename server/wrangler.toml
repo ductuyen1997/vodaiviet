@@ -1,0 +1,15 @@
+name = "vodaiviet-lobby"
+main = "worker.ts"
+compatibility_date = "2026-01-01"
+
+[vars]
+# trang nào được phép kết nối, cách nhau bằng dấu phẩy
+ORIGINS = "https://ductuyen1997.github.io"
+
+[[durable_objects.bindings]]
+name = "LOBBY"
+class_name = "LobbyRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["LobbyRoom"]

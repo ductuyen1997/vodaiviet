@@ -1,5 +1,6 @@
 /** Logic trận đấu: chạy cố định 60 bước/giây, không phụ thuộc đồ họa, cùng đầu vào luôn cho cùng kết quả. */
 import { CHARS, type CharId, type MoveSet } from './chars';
+import { Exact } from './exact';
 import { along, arriveTrack, GROUND, lapTrack, LAP_R, leap, RIDE, stepHeight, type Track } from './ride';
 import { MOVES, total, type Button, type Effect, type MoveId } from './moves';
 
@@ -189,7 +190,7 @@ const STEP = { len: 24, dist: 1.0, cancel: 14 };
 const DASH = { len: 16, dist: 1.0, cancel: 7 };
 const BACK = { len: 20, dist: 0.95, cancel: 14 };
 
-const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+const wrap = (a: number) => Exact.atan2(Exact.sin(a), Exact.cos(a));
 
 /** bộ đòn đang dùng: người có binh khí mà mất dao thì đánh tay không */
 export const setOf = (f: Fighter): MoveSet => { const c = CHARS[f.char]; return !f.armed && c.bare ? c.bare : c.set; };
@@ -205,6 +206,22 @@ function makeFighter(id: 0 | 1, char: CharId): Fighter {
   };
 }
 
+export type Snapshot = Record<string, unknown>;
+/** chép sâu dữ liệu thuần; đường chạy xe không bao giờ đổi sau khi dựng nên dùng chung */
+function copy(v: unknown, key: string): unknown {
+  if (typeof v !== 'object' || v === null || key === 'path') return v;
+  if (Array.isArray(v)) return v.map(x => copy(x, ''));
+  const o: Record<string, unknown> = {};
+  for (const k in v) o[k] = copy((v as Record<string, unknown>)[k], k);
+  return o;
+}
+/** dấu vân tay của một bản chụp: hai máy cùng trận thì phải giống nhau */
+export function fingerprint(s: Snapshot) {
+  const t = JSON.stringify(s, (k, v) => (k === 'path' ? undefined : v)); let h = 0x811c9dc5;
+  for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 0x01000193);
+  return h >>> 0;
+}
+
 export class Sim {
   f: [Fighter, Fighter] = [makeFighter(0, 'lam'), makeFighter(1, 'som')];
   /** pháp tuyến góc nhìn (từ võ sĩ tới camera), quyết định trái/phải trên màn hình */
@@ -218,6 +235,8 @@ export class Sim {
   events: GameEvent[] = [];
   last: HitInfo | null = null;
   overReason: Reason | null = null;
+  /** người thắng hiệp vừa rồi */
+  winner: 0 | 1 | null = null;
   private calm = 0;
   bike: Bike | null = null;
   squad: Squad | null = null;
@@ -243,11 +262,11 @@ export class Sim {
     this.phaseT = 0;
     this.timer = ROUND_FRAMES;
     this.hitstop = 0;
-    this.overReason = null;
+    this.overReason = this.winner = null;
     if (!this.training) this.events.push({ type: 'round', n: this.round });
   }
 
-  dist() { return Math.hypot(this.f[0].x - this.f[1].x, this.f[0].z - this.f[1].z); }
+  dist() { return Exact.hypot(this.f[0].x - this.f[1].x, this.f[0].z - this.f[1].z); }
 
   /** võ sĩ này đang ở bên trái màn hình? */
   onLeft(id: 0 | 1) {
@@ -286,7 +305,25 @@ export class Sim {
     for (const f of this.f) this.bounds(f);
     if (this.phase === 'fight') this.checkRound();
     else if (this.phase === 'over' && this.phaseT > 190) this.nextRound();
+    this.celebrate();
   }
+
+  /** người thắng hiệp đứng chào */
+  private celebrate() {
+    if (this.winner === null || this.phase === 'fight') return;
+    const f = this.f[this.winner];
+    if (f.state === 'idle' && this.phase === 'over' && this.phaseT > 55) { f.state = 'win'; f.t = 0; }
+    if (f.state === 'win') f.t++;
+  }
+
+  // ---------- lưu và tua lại (chơi online) ----------
+  /** bản chụp toàn bộ trận đấu; không giữ sự kiện của khung này */
+  save(): Snapshot {
+    const s: Record<string, unknown> = {};
+    for (const k of Object.keys(this)) if (k !== 'events' && k !== 'training') s[k] = copy((this as unknown as Record<string, unknown>)[k], k);
+    return s as Snapshot;
+  }
+  load(s: Snapshot) { this.events = []; for (const k in s) (this as unknown as Record<string, unknown>)[k] = copy(s[k], k); }
 
   // ---------- đầu vào ----------
   private read(f: Fighter, i: Input) {
@@ -356,13 +393,13 @@ export class Sim {
   }
 
   private turnTo(f: Fighter, o: Fighter, rate: number) {
-    const d = wrap(Math.atan2(o.x - f.x, o.z - f.z) - f.face);
+    const d = wrap(Exact.atan2(o.x - f.x, o.z - f.z) - f.face);
     f.face = wrap(f.face + Math.max(-rate, Math.min(rate, d)));
   }
 
   private walk(f: Fighter, amount: number) {
-    f.x += Math.sin(f.face) * amount;
-    f.z += Math.cos(f.face) * amount;
+    f.x += Exact.sin(f.face) * amount;
+    f.z += Exact.cos(f.face) * amount;
   }
 
   private neutral(f: Fighter, o: Fighter) {
@@ -414,11 +451,11 @@ export class Sim {
         // ↑ rồi K ngay: đổi bước ngang thành đá bay
         if (f.t <= 6 && f.buf?.btn === 'K' && f.buf.dir.u) { this.startMove(f, setOf(f).uK); break; }
         const v = 2 * (STEP.dist / STEP.len) * (1 - f.t / STEP.len) * f.stepDir;
-        const d = Math.hypot(f.x - o.x, f.z - o.z) || 1;
+        const d = Exact.hypot(f.x - o.x, f.z - o.z) || 1;
         // đi vòng quanh đối thủ, giữ nguyên khoảng cách
         let tx = -(f.z - o.z) / d, tz = (f.x - o.x) / d;
         if (tx * this.view.x + tz * this.view.z < 0) { tx = -tx; tz = -tz; }
-        const nx = f.x + tx * v - o.x, nz = f.z + tz * v - o.z, nd = Math.hypot(nx, nz) || 1;
+        const nx = f.x + tx * v - o.x, nz = f.z + tz * v - o.z, nd = Exact.hypot(nx, nz) || 1;
         f.x = o.x + (nx / nd) * d; f.z = o.z + (nz / nd) * d;
         this.turnTo(f, o, 0.3);
         if (f.t >= STEP.len || (f.t >= STEP.cancel && (f.buf || f.prev.g))) { this.neutral(f, o); }
@@ -469,7 +506,7 @@ export class Sim {
         break;
       case 'pickup': {
         const q = this.spears[f.id];
-        if (q && f.t < SPEAR.grab && Math.hypot(q.x - f.x, q.z - f.z) > 0.2) f.face = wrap(f.face + Math.max(-0.35, Math.min(0.35, wrap(Math.atan2(q.x - f.x, q.z - f.z) - f.face))));
+        if (q && f.t < SPEAR.grab && Exact.hypot(q.x - f.x, q.z - f.z) > 0.2) f.face = wrap(f.face + Math.max(-0.35, Math.min(0.35, wrap(Exact.atan2(q.x - f.x, q.z - f.z) - f.face))));
         if (f.t === SPEAR.grab && q) { this.spears[f.id] = null; f.armed = true; this.events.push({ type: 'spear', what: 'pick', x: q.x, y: 0.3, z: q.z, who: f.id }); }
         if (f.t >= SPEAR.pickup) { f.low = false; this.set(f, 'idle'); this.neutral(f, o); }
         break;
@@ -513,7 +550,7 @@ export class Sim {
 
   // ---------- va chạm ----------
   private inRange(a: Fighter, o: Fighter, reach: number, width: number) {
-    const dx = o.x - a.x, dz = o.z - a.z, s = Math.sin(a.face), c = Math.cos(a.face);
+    const dx = o.x - a.x, dz = o.z - a.z, s = Exact.sin(a.face), c = Exact.cos(a.face);
     const fwd = dx * s + dz * c, lat = Math.abs(dx * c - dz * s);
     return fwd > -0.1 && fwd <= reach && lat <= width;
   }
@@ -570,7 +607,7 @@ export class Sim {
   private applyHit(a: Fighter, o: Fighter, id: MoveId, rem: number, blocked: boolean, counter: boolean) {
     const m = MOVES[id];
     a.connected = true;
-    const s = Math.sin(a.face), c = Math.cos(a.face);
+    const s = Exact.sin(a.face), c = Exact.cos(a.face);
     const wasAir = o.state === 'air', wasDown = o.state === 'down';
     const hy = wasDown ? 0.25 : (m.height === 'high' ? 1.45 : m.height === 'mid' ? 1.15 : 0.5) + (wasAir ? o.y * 0.6 : 0);
     const near = CHARS[o.char].cot && !wasAir && !wasDown ? -0.12 : 0.25; // người nằm võng ngả ra sau
@@ -587,7 +624,7 @@ export class Sim {
       return;
     }
 
-    const scale = wasAir ? Math.pow(0.75, o.juggle + 1) : wasDown ? 0.8 : counter ? 1.3 : 1;
+    const scale = wasAir ? Exact.pow(0.75, o.juggle + 1) : wasDown ? 0.8 : counter ? 1.3 : 1;
     const dmg = Math.max(1, Math.round(m.damage * scale));
     o.hp = Math.max(0, o.hp - dmg);
     o.y = Math.max(0, o.y);
@@ -648,7 +685,7 @@ export class Sim {
     a.move = move;
     this.set(o, 'thrown');
     o.buf = null; o.low = false; o.y = 0; a.y = 0;
-    a.face = Math.atan2(o.x - a.x, o.z - a.z);
+    a.face = Exact.atan2(o.x - a.x, o.z - a.z);
     o.face = wrap(a.face + Math.PI);
     this.events.push({ type: 'grab', x: o.x, y: 1.2, z: o.z });
   }
@@ -681,7 +718,7 @@ export class Sim {
     if (o.state === 'thrown') {
       // kéo đối thủ về phía mình (không bao giờ ra khỏi đài), xoay lưng lại, cuối cùng quay tít thêm vòng rưỡi
       const d = a.gripDist + (0.4 - a.gripDist) * part(C.spin, C.hold) + 0.5 * part(C.release, C.out);
-      o.x = a.x + Math.sin(a.face) * d; o.z = a.z + Math.cos(a.face) * d;
+      o.x = a.x + Exact.sin(a.face) * d; o.z = a.z + Exact.cos(a.face) * d;
       o.face = wrap(a.face + Math.PI + Math.PI * part(C.spin, C.hold) + 3 * Math.PI * part(C.release, C.out));
       const at = { x: o.x, y: 1.4, z: o.z, who: a.id }, k = a.t - C.hold;
       if (k > 0 && a.t < C.release && k % C.beat === 0) { o.hp = Math.max(1, o.hp - each); this.events.push({ type: 'choke', what: 'beat', ...at }); }
@@ -690,7 +727,7 @@ export class Sim {
         const beats = Math.floor((C.release - 1 - C.hold) / C.beat);
         o.hp = Math.max(0, o.hp - (m.damage - beats * each));
         this.set(o, 'air');
-        o.juggle = 0; o.hitHeight = 'high'; o.vy = 0.055; o.vx = Math.sin(a.face) * m.push; o.vz = Math.cos(a.face) * m.push;
+        o.juggle = 0; o.hitHeight = 'high'; o.vy = 0.055; o.vx = Exact.sin(a.face) * m.push; o.vz = Exact.cos(a.face) * m.push;
         this.hitstop = 9;
         this.last = { attacker: a.id, move: 'choke', advantage: null, damage: m.damage, result: 'hit' };
         this.events.push({ type: 'hit', ...at, power: 26, counter: false });
@@ -711,12 +748,12 @@ export class Sim {
     if (o.state === 'thrown') {
       // kéo đối thủ về phía mình nên không bao giờ ra khỏi đài
       const u = Math.min(1, a.t / C.pull), d = a.gripDist + Math.min(0, C.gap - a.gripDist) * u * u * (3 - 2 * u);
-      o.x = a.x + Math.sin(a.face) * d; o.z = a.z + Math.cos(a.face) * d;
-      const k = a.t - C.first, at = { x: a.x + Math.sin(a.face) * d * 0.75, y: 1.02, z: a.z + Math.cos(a.face) * d * 0.75, who: a.id };
+      o.x = a.x + Exact.sin(a.face) * d; o.z = a.z + Exact.cos(a.face) * d;
+      const k = a.t - C.first, at = { x: a.x + Exact.sin(a.face) * d * 0.75, y: 1.02, z: a.z + Exact.cos(a.face) * d * 0.75, who: a.id };
       if (a.t >= C.last) {
         o.hp = Math.max(0, o.hp - (m.damage - C.hits * each));
         this.set(o, 'air');
-        o.juggle = 0; o.hitHeight = 'mid'; o.vy = 0.075; o.vx = Math.sin(a.face) * m.push; o.vz = Math.cos(a.face) * m.push;
+        o.juggle = 0; o.hitHeight = 'mid'; o.vy = 0.075; o.vx = Exact.sin(a.face) * m.push; o.vz = Exact.cos(a.face) * m.push;
         this.hitstop = 11;
         this.last = { attacker: a.id, move: 'clinch', advantage: null, damage: m.damage, result: 'hit' };
         this.events.push({ type: 'pound', last: true, ...at }, { type: 'hit', ...at, power: 26, counter: false });
@@ -736,12 +773,12 @@ export class Sim {
       // chỉ kéo lại gần, lúc buông cũng không lùi quá chỗ đứng ban đầu, nên không ai rơi đài
       const near = Math.min(C.gap, a.gripDist), back = Math.max(near, Math.min(a.gripDist, C.gap + 0.35));
       const d = a.gripDist + (near - a.gripDist) * part(0, C.pull) + (back - near) * part(C.release, C.release + 18);
-      o.x = a.x + Math.sin(a.face) * d; o.z = a.z + Math.cos(a.face) * d;
-      const at = { x: o.x - Math.sin(a.face) * 0.12, y: 1.5, z: o.z - Math.cos(a.face) * 0.12, who: a.id }, k = a.t - C.first, c = a.t - C.release;
+      o.x = a.x + Exact.sin(a.face) * d; o.z = a.z + Exact.cos(a.face) * d;
+      const at = { x: o.x - Exact.sin(a.face) * 0.12, y: 1.5, z: o.z - Exact.cos(a.face) * 0.12, who: a.id }, k = a.t - C.first, c = a.t - C.release;
       if (a.t >= C.out) {
         o.hp = Math.max(0, o.hp - (m.damage - C.jams * each));
         this.set(o, 'air');
-        o.juggle = 0; o.hitHeight = 'high'; o.vy = 0.05; o.vx = Math.sin(a.face) * m.push; o.vz = Math.cos(a.face) * m.push;
+        o.juggle = 0; o.hitHeight = 'high'; o.vy = 0.05; o.vx = Exact.sin(a.face) * m.push; o.vz = Exact.cos(a.face) * m.push;
         this.hitstop = 6;
         this.last = { attacker: a.id, move: 'garlic', advantage: null, damage: m.damage, result: 'hit' };
         this.events.push({ type: 'garlic', what: 'spit', ...at }, { type: 'hit', ...at, power: 22, counter: false });
@@ -759,13 +796,13 @@ export class Sim {
     const part = (from: number, to: number) => { const u = Math.max(0, Math.min(1, (a.t - from) / (to - from))); return u * u * (3 - 2 * u); };
     if (o.state === 'thrown') {
       const d = a.gripDist + (0.3 - a.gripDist) * part(0, C.up);
-      a.x = o.x - Math.sin(a.face) * d; a.z = o.z - Math.cos(a.face) * d;
+      a.x = o.x - Exact.sin(a.face) * d; a.z = o.z - Exact.cos(a.face) * d;
       a.y = C.lift * part(2, C.up);
       const k = a.t - C.first, at = { x: o.x, y: 1.66, z: o.z, who: a.id };
       if (a.t >= C.last) {
         o.hp = Math.max(0, o.hp - (m.damage - C.hits * each));
         this.set(o, 'air');
-        o.juggle = 0; o.hitHeight = 'high'; o.vy = 0.03; o.vx = Math.sin(a.face) * m.push; o.vz = Math.cos(a.face) * m.push;
+        o.juggle = 0; o.hitHeight = 'high'; o.vy = 0.03; o.vx = Exact.sin(a.face) * m.push; o.vz = Exact.cos(a.face) * m.push;
         this.hitstop = 12;
         this.last = { attacker: a.id, move: 'climb', advantage: null, damage: m.damage, result: 'hit' };
         this.events.push({ type: 'pound', last: true, ...at }, { type: 'hit', ...at, power: 30, counter: false });
@@ -777,7 +814,7 @@ export class Sim {
     } else {
       // đạp ra, lộn một vòng rồi tiếp đất; không lùi quá mép đài
       const u = Math.min(1, (a.t - C.last) / 20);
-      if (u < 1) { const lim = RING - 0.1; a.x = Math.max(-lim, Math.min(lim, a.x - Math.sin(a.face) * 0.04)); a.z = Math.max(-lim, Math.min(lim, a.z - Math.cos(a.face) * 0.04)); }
+      if (u < 1) { const lim = RING - 0.1; a.x = Math.max(-lim, Math.min(lim, a.x - Exact.sin(a.face) * 0.04)); a.z = Math.max(-lim, Math.min(lim, a.z - Exact.cos(a.face) * 0.04)); }
       a.y = Math.max(0, C.lift * (1 - u) + 2 * u * (1 - u));
     }
     if (a.t >= C.total) { a.y = 0; this.set(a, 'idle'); }
@@ -786,7 +823,7 @@ export class Sim {
   // ---------- gọi đồ đệ ----------
   /** người đứng ở (tx, tz) trên đài, xuất phát từ khán đài theo hướng a */
   private helper(tx: number, tz: number, a: number): Helper {
-    const dx = Math.sin(a), dz = Math.cos(a), p = tx * dx + tz * dz, s = -p + Math.sqrt(p * p - tx * tx - tz * tz + 8.5 * 8.5);
+    const dx = Exact.sin(a), dz = Exact.cos(a), p = tx * dx + tz * dz, s = -p + Math.sqrt(p * p - tx * tx - tz * tz + 8.5 * 8.5);
     const sx = tx + dx * s, sz = tz + dz * s;
     return { x: sx, y: GROUND, z: sz, face: wrap(a + Math.PI), tx, tz, sx, sz, run: 0 };
   }
@@ -795,24 +832,24 @@ export class Sim {
     const y = m.y, ox = m.x, oz = m.z;
     u = Math.max(0, Math.min(1, u));
     m.x = m.sx + (m.tx - m.sx) * u; m.z = m.sz + (m.tz - m.sz) * u; m.y = stepHeight(m.x, m.z, RING);
-    m.run += Math.hypot(m.x - ox, m.z - oz);
-    if (u > 0 && u < 1) m.face = Math.atan2(m.tx - m.sx, m.tz - m.sz) + (back ? Math.PI : 0);
+    m.run += Exact.hypot(m.x - ox, m.z - oz);
+    if (u > 0 && u < 1) m.face = Exact.atan2(m.tx - m.sx, m.tz - m.sz) + (back ? Math.PI : 0);
     if (!back && y > 0 && m.y <= 0) this.events.push({ type: 'land', x: m.x, z: m.z });
   }
   /** đối thủ không đi xuyên qua đồ đệ */
   private bump(m: Helper, o: Fighter) {
-    const dx = o.x - m.x, dz = o.z - m.z, d = Math.hypot(dx, dz);
+    const dx = o.x - m.x, dz = o.z - m.z, d = Exact.hypot(dx, dz);
     if (d < 0.6 && d > 1e-3) { o.x += (dx / d) * (0.6 - d); o.z += (dz / d) * (0.6 - d); }
   }
-  private lookAt(m: Helper, x: number, z: number) { m.face = wrap(m.face + wrap(Math.atan2(x - m.x, z - m.z) - m.face) * 0.25); }
+  private lookAt(m: Helper, x: number, z: number) { m.face = wrap(m.face + wrap(Exact.atan2(x - m.x, z - m.z) - m.face) * 0.25); }
 
   private callSquad(f: Fighter) {
-    const o = this.f[1 - f.id], A = Math.atan2(f.x - o.x, f.z - o.z), lim = RING - 0.35, D = Math.PI / 180;
+    const o = this.f[1 - f.id], A = Exact.atan2(f.x - o.x, f.z - o.z), lim = RING - 0.35, D = Math.PI / 180;
     const man = (sign: number): Helper => {
       // vây thành tam giác; sát mép đài thì khép góc lại cho đứng vừa
       let a = A, tx = 0, tz = 0;
       for (const deg of [120, 100, 80, 60, 40, 25]) {
-        a = A + sign * deg * D; tx = o.x + Math.sin(a) * 2; tz = o.z + Math.cos(a) * 2;
+        a = A + sign * deg * D; tx = o.x + Exact.sin(a) * 2; tz = o.z + Exact.cos(a) * 2;
         if (Math.max(Math.abs(tx), Math.abs(tz)) <= lim) break;
       }
       tx = Math.max(-lim, Math.min(lim, tx)); tz = Math.max(-lim, Math.min(lim, tz));
@@ -846,7 +883,7 @@ export class Sim {
       if (q.t >= SQUAD.fire) {
         say('fire');
         const safe = ['down', 'getup', 'air', 'thrown', 'throwing', 'ringout'].includes(o.state);
-        if (this.phase === 'fight' && !safe && Math.hypot(o.x - q.ax, o.z - q.az) <= MOVES.zap.width) { this.beginZap(f, o); go('shock'); }
+        if (this.phase === 'fight' && !safe && Exact.hypot(o.x - q.ax, o.z - q.az) <= MOVES.zap.width) { this.beginZap(f, o); go('shock'); }
         else go('leave');
       }
     } else if (q.phase === 'shock') {
@@ -860,7 +897,7 @@ export class Sim {
 
   // ---------- gọi chú tiểu đánh hội đồng ----------
   private callMob(f: Fighter) {
-    const o = this.f[1 - f.id], A = Math.atan2(o.x - f.x, o.z - f.z), sx = Math.sin(A), cz = Math.cos(A), lim = RING - 0.3, keep = (v: number) => Math.max(-lim, Math.min(lim, v));
+    const o = this.f[1 - f.id], A = Exact.atan2(o.x - f.x, o.z - f.z), sx = Exact.sin(A), cz = Exact.cos(A), lim = RING - 0.3, keep = (v: number) => Math.max(-lim, Math.min(lim, v));
     const men = [[0.95, 0.15], [-0.95, 0.15], [1.5, -0.45], [-1.5, -0.45]].map(([side, fwd]) => {
       const tx = keep(f.x + cz * side + sx * fwd), tz = keep(f.z - sx * side + cz * fwd);
       return this.helper(tx, tz, A + Math.PI + (side > 0 ? -0.75 : 0.75) + (Math.abs(side) > 1.2 ? 0 : side > 0 ? -0.35 : 0.35));
@@ -883,17 +920,17 @@ export class Sim {
     } else if (q.phase === 'rush') {
       if (q.t < C.lock) { q.ax = o.x; q.az = o.z; }
       if (q.t === C.lock) say('lock');
-      const u = Math.max(0, (q.t - 8) / (C.hit - 8)), e = u * u * (3 - 2 * u), A = Math.atan2(f.x - q.ax, f.z - q.az);
+      const u = Math.max(0, (q.t - 8) / (C.hit - 8)), e = u * u * (3 - 2 * u), A = Exact.atan2(f.x - q.ax, f.z - q.az);
       q.men.forEach((m, i) => {
         const a = A + [0.8, -0.8, 2.45, -2.45][i], ox = m.x, oz = m.z;
         // hai người vòng ra sau lưng thì chạy rộng ra cho khỏi xuyên qua đối thủ
-        const wide = i > 1 ? 4 * e * (1 - e) * 0.75 : 0, lim = RING - 0.2, keep = (v: number) => Math.max(-lim, Math.min(lim, v)), sx = keep(q.ax + Math.sin(a) * (C.ring + wide)), sz = keep(q.az + Math.cos(a) * (C.ring + wide));
-        m.x = m.tx + (sx - m.tx) * e; m.z = m.tz + (sz - m.tz) * e; m.run += Math.hypot(m.x - ox, m.z - oz); m.y = stepHeight(m.x, m.z, RING);
+        const wide = i > 1 ? 4 * e * (1 - e) * 0.75 : 0, lim = RING - 0.2, keep = (v: number) => Math.max(-lim, Math.min(lim, v)), sx = keep(q.ax + Exact.sin(a) * (C.ring + wide)), sz = keep(q.az + Exact.cos(a) * (C.ring + wide));
+        m.x = m.tx + (sx - m.tx) * e; m.z = m.tz + (sz - m.tz) * e; m.run += Exact.hypot(m.x - ox, m.z - oz); m.y = stepHeight(m.x, m.z, RING);
         this.lookAt(m, q.ax, q.az);
       });
       if (q.t >= C.hit) {
         const safe = ['down', 'getup', 'air', 'thrown', 'throwing', 'ringout'].includes(o.state);
-        if (this.phase === 'fight' && !safe && Math.hypot(o.x - q.ax, o.z - q.az) <= MOVES.mob.width) {
+        if (this.phase === 'fight' && !safe && Exact.hypot(o.x - q.ax, o.z - q.az) <= MOVES.mob.width) {
           if ((o.state === 'guard' || o.state === 'block') && !o.low) { this.applyHit(f, o, 'mob', 0, true, false); go('leave'); }
           else { this.beginMob(f, o); go('beat'); }
         } else { say('miss'); go('leave'); }
@@ -918,11 +955,11 @@ export class Sim {
   private updateMob(a: Fighter, o: Fighter) {
     const C = MOB, m = MOVES.mob, each = 5;
     if (o.state === 'thrown') {
-      const k = a.t - C.first, i = k / C.beat, at = { x: o.x + Math.sin(k * 2.4) * 0.16, y: 0.75 + ((k * 7) % 5) * 0.12, z: o.z + Math.cos(k * 1.7) * 0.16, who: a.id };
+      const k = a.t - C.first, i = k / C.beat, at = { x: o.x + Exact.sin(k * 2.4) * 0.16, y: 0.75 + ((k * 7) % 5) * 0.12, z: o.z + Exact.cos(k * 1.7) * 0.16, who: a.id };
       if (a.t >= C.last) {
         o.hp = Math.max(0, o.hp - (m.damage - C.beats * each));
         this.set(o, 'air');
-        o.juggle = 0; o.hitHeight = 'mid'; o.vy = 0.075; o.vx = Math.sin(a.face) * m.push; o.vz = Math.cos(a.face) * m.push;
+        o.juggle = 0; o.hitHeight = 'mid'; o.vy = 0.075; o.vx = Exact.sin(a.face) * m.push; o.vz = Exact.cos(a.face) * m.push;
         this.hitstop = 12;
         this.last = { attacker: a.id, move: 'mob', advantage: null, damage: m.damage, result: 'hit' };
         this.events.push({ type: 'pound', last: true, ...at }, { type: 'hit', ...at, power: 28, counter: false });
@@ -945,18 +982,18 @@ export class Sim {
       if (over < best - 1e-6) { best = over; tx = x; tz = z; }
     }
     tx = Math.max(-lim, Math.min(lim, tx)); tz = Math.max(-lim, Math.min(lim, tz));
-    this.crew = { owner: f.id, phase: 'enter', t: 0, man: this.helper(tx, tz, Math.atan2(tx - o.x, tz - o.z)), ax: o.x, az: o.z, bottle: null };
+    this.crew = { owner: f.id, phase: 'enter', t: 0, man: this.helper(tx, tz, Exact.atan2(tx - o.x, tz - o.z)), ax: o.x, az: o.z, bottle: null };
     this.set(f, 'cast');
   }
 
   /** đang tay không và dao của mình nằm trong tầm với */
   canPick(f: Fighter) {
     const q = this.spears[f.id];
-    return !f.armed && q?.phase === 'rest' && Math.hypot(q.x - f.x, q.z - f.z) <= SPEAR.near;
+    return !f.armed && q?.phase === 'rest' && Exact.hypot(q.x - f.x, q.z - f.z) <= SPEAR.near;
   }
 
   private hurl(f: Fighter, o: Fighter) {
-    const sx = Math.sin(f.face), sz = Math.cos(f.face), edge = RING - 0.3;
+    const sx = Exact.sin(f.face), sz = Exact.cos(f.face), edge = RING - 0.3;
     // từ tay tới mép đài theo hướng phóng; dao luôn cắm lại trong đài để còn nhặt được
     const ray = Math.min(...([[f.x, sx], [f.z, sz]] as const).map(([p, d]) => (Math.abs(d) < 1e-4 ? 99 : ((d > 0 ? edge : -edge) - p) / d)));
     f.armed = false; f.connected = true;
@@ -970,7 +1007,7 @@ export class Sim {
       if (!q) continue;
       q.t++;
       if (q.phase === 'rest') continue;
-      const sx = Math.sin(q.h), sz = Math.cos(q.h), say = (what: 'stick' | 'drop') => this.events.push({ type: 'spear', what, x: q.x, y: 0.05, z: q.z, who: f.id });
+      const sx = Exact.sin(q.h), sz = Exact.cos(q.h), say = (what: 'stick' | 'drop') => this.events.push({ type: 'spear', what, x: q.x, y: 0.05, z: q.z, who: f.id });
       if (q.phase === 'fall') { if (q.t >= SPEAR.fall) { q.phase = 'rest'; q.t = 0; say('drop'); } continue; }
       // (x, z) lúc bay là chỗ người phóng đã đứng
       const dx = o.x - q.x, dz = o.z - q.z, fwd = dx * sx + dz * sz, lat = Math.abs(dx * sz - dz * sx);
@@ -1004,7 +1041,7 @@ export class Sim {
       if (q.t >= C.enter) go('smash');
     } else if (q.phase === 'smash') {
       this.lookAt(m, q.ax, q.az);
-      if (q.t === C.crack) say('smash', m.x + Math.sin(m.face) * 0.5 - Math.cos(m.face) * 0.25, 0.08, m.z + Math.cos(m.face) * 0.5 + Math.sin(m.face) * 0.25);
+      if (q.t === C.crack) say('smash', m.x + Exact.sin(m.face) * 0.5 - Exact.cos(m.face) * 0.25, 0.08, m.z + Exact.cos(m.face) * 0.5 + Exact.sin(m.face) * 0.25);
       if (q.t >= C.smash) go('aim');
     } else if (q.phase === 'aim') {
       if (q.t < C.lock) { q.ax = o.x; q.az = o.z; }
@@ -1012,17 +1049,17 @@ export class Sim {
       this.lookAt(m, q.ax, q.az);
       this.bump(m, o);
       if (q.t >= C.fire) {
-        const h = Math.atan2(q.ax - m.x, q.az - m.z);
-        q.bottle = { x: m.x + Math.sin(h) * 0.4, y: 1.45, z: m.z + Math.cos(h) * 0.4, h, s: 0.4, end: Math.hypot(q.ax - m.x, q.az - m.z) + 2.6 };
+        const h = Exact.atan2(q.ax - m.x, q.az - m.z);
+        q.bottle = { x: m.x + Exact.sin(h) * 0.4, y: 1.45, z: m.z + Exact.cos(h) * 0.4, h, s: 0.4, end: Exact.hypot(q.ax - m.x, q.az - m.z) + 2.6 };
         say('throw', q.bottle.x, 1.45, q.bottle.z);
         go('fly');
       }
     } else if (q.phase === 'fly') {
       const b = q.bottle!;
-      b.s += C.speed; b.x += Math.sin(b.h) * C.speed; b.z += Math.cos(b.h) * C.speed;
+      b.s += C.speed; b.x += Exact.sin(b.h) * C.speed; b.z += Exact.cos(b.h) * C.speed;
       const past = Math.max(0, b.s - (b.end - 2.6)) / 2.6; // qua chỗ ngắm thì rơi dần xuống
       b.y = 1.45 - 0.2 * Math.min(1, b.s / (b.end - 2.6)) - 1.2 * past * past;
-      if (this.phase === 'fight' && past < 0.4 && !['down', 'getup', 'thrown', 'throwing', 'ringout'].includes(o.state) && Math.hypot(o.x - b.x, o.z - b.z) < MOVES.fan.width) {
+      if (this.phase === 'fight' && past < 0.4 && !['down', 'getup', 'thrown', 'throwing', 'ringout'].includes(o.state) && Exact.hypot(o.x - b.x, o.z - b.z) < MOVES.fan.width) {
         say('break', b.x, b.y, b.z);
         this.bottled(q, o);
         q.bottle = null; go('leave');
@@ -1039,7 +1076,7 @@ export class Sim {
     o.hp = Math.max(0, o.hp - m.damage);
     this.set(o, 'air');
     o.low = false; o.buf = null; o.juggle = 0; o.hitHeight = 'high'; o.y = Math.max(0, o.y); o.vy = 0.062;
-    o.vx = Math.sin(h) * m.push; o.vz = Math.cos(h) * m.push;
+    o.vx = Exact.sin(h) * m.push; o.vz = Exact.cos(h) * m.push;
     this.hitstop = 13;
     this.last = { attacker: q.owner, move: 'fan', advantage: null, damage: m.damage, result: 'hit' };
     this.events.push({ type: 'super', ...at }, { type: 'hit', ...at, power: 30, counter: false });
@@ -1055,7 +1092,7 @@ export class Sim {
         o.hp = Math.max(0, o.hp - damage);
         this.set(o, 'air');
         o.juggle = 0; o.hitHeight = 'mid'; o.vy = 0.07;
-        o.vx = Math.sin(a.face) * m.push; o.vz = Math.cos(a.face) * m.push;
+        o.vx = Exact.sin(a.face) * m.push; o.vz = Exact.cos(a.face) * m.push;
         this.hitstop = 12;
         this.last = { attacker: a.id, move: 'zap', advantage: null, damage: m.damage, result: 'hit' };
         this.events.push({ type: 'zap', what: 'blast', ...at }, { type: 'hit', ...at, power: 30, counter: false });
@@ -1073,21 +1110,21 @@ export class Sim {
     a.y = 0.4 * (1 - part(S.clamp, S.twist));
     if (o.state === 'thrown') {
       const d = a.gripDist + (0.7 - a.gripDist) * part(0, 8);
-      o.x = a.x + Math.sin(a.face) * d;
-      o.z = a.z + Math.cos(a.face) * d;
+      o.x = a.x + Exact.sin(a.face) * d;
+      o.z = a.z + Exact.cos(a.face) * d;
       if (a.t >= S.slam) {
         // lật ngang xong thì nằm vuông góc với người đánh, hông lệch sang một bên
-        o.x -= Math.cos(o.face) * SCISSOR_ARM;
-        o.z += Math.sin(o.face) * SCISSOR_ARM;
+        o.x -= Exact.cos(o.face) * SCISSOR_ARM;
+        o.z += Exact.sin(o.face) * SCISSOR_ARM;
         o.face = wrap(o.face - Math.PI / 2);
         this.slam(a, o, m.damage - S.extra, 0);
       }
     } else if (o.state === 'down' && a.t <= S.punch) {
       // hai chân vẫn khóa cổ: ngồi dậy ngay tại chỗ, nhích lại gần cổ người đang nằm; chưa ăn đấm bồi thì chưa dậy được
-      const nx = o.x - Math.sin(o.face) * SCISSOR_ARM, nz = o.z - Math.cos(o.face) * SCISSOR_ARM, dx = nx - a.x, dz = nz - a.z, d = Math.hypot(dx, dz);
-      const cx = nx - Math.sin(o.face) * 0.16, cz = nz - Math.cos(o.face) * 0.16;
+      const nx = o.x - Exact.sin(o.face) * SCISSOR_ARM, nz = o.z - Exact.cos(o.face) * SCISSOR_ARM, dx = nx - a.x, dz = nz - a.z, d = Exact.hypot(dx, dz);
+      const cx = nx - Exact.sin(o.face) * 0.16, cz = nz - Exact.cos(o.face) * 0.16;
       o.t = Math.min(o.t, 20);
-      a.face = wrap(a.face + Math.max(-0.12, Math.min(0.12, wrap(Math.atan2(dx, dz) - a.face))));
+      a.face = wrap(a.face + Math.max(-0.12, Math.min(0.12, wrap(Exact.atan2(dx, dz) - a.face))));
       const go = Math.max(-0.02, Math.min(0.02, d - S.seat));
       if (d > 0.01) { a.x += (dx / d) * go; a.z += (dz / d) * go; }
       if (a.t === S.punch) {
@@ -1102,7 +1139,7 @@ export class Sim {
   }
 
   private updateArmbar(a: Fighter, o: Fighter) {
-    const C = ARMBAR, m = MOVES.armbar, fall = 8, each = 6, sx = Math.sin(a.face), cz = Math.cos(a.face);
+    const C = ARMBAR, m = MOVES.armbar, fall = 8, each = 6, sx = Exact.sin(a.face), cz = Exact.cos(a.face);
     const part = (from: number, to: number) => { const u = Math.max(0, Math.min(1, (a.t - from) / (to - from))); return u * u * (3 - 2 * u); };
     if (o.state === 'thrown') {
       // chân bị quét sang bên trái người đánh; chỗ nằm mà lọt ra ngoài mép thì cả hai xê vào trong
@@ -1120,7 +1157,7 @@ export class Sim {
     } else if (o.state === 'down' && a.t <= C.release) {
       // ngồi sát vai người đang nằm, vuông góc với thân; còn bị khóa thì không dậy được
       if (a.t <= C.snap) o.t = Math.min(o.t, 20);
-      const k = SCISSOR_ARM - C.side, tx = o.x - Math.sin(o.face) * k, tz = o.z - Math.cos(o.face) * k, dx = tx - sx * C.seat - a.x, dz = tz - cz * C.seat - a.z, d = Math.hypot(dx, dz), go = Math.min(0.026, d);
+      const k = SCISSOR_ARM - C.side, tx = o.x - Exact.sin(o.face) * k, tz = o.z - Exact.cos(o.face) * k, dx = tx - sx * C.seat - a.x, dz = tz - cz * C.seat - a.z, d = Exact.hypot(dx, dz), go = Math.min(0.026, d);
       if (d > 0.001) { a.x += (dx / d) * go; a.z += (dz / d) * go; }
       const at = { x: a.x + sx * 0.05, y: 0.42, z: a.z + cz * 0.05, who: a.id }, n = a.t - C.first;
       if (a.t === C.snap) {
@@ -1137,7 +1174,7 @@ export class Sim {
   }
 
   private updateRnc(a: Fighter, o: Fighter) {
-    const C = RNC, m = MOVES.rnc, each = 8, sx = Math.sin(a.face), cz = Math.cos(a.face);
+    const C = RNC, m = MOVES.rnc, each = 8, sx = Exact.sin(a.face), cz = Exact.cos(a.face);
     const part = (from: number, to: number) => { const u = Math.max(0, Math.min(1, (a.t - from) / (to - from))); return u * u * (3 - 2 * u); };
     if (o.state === 'thrown') {
       // xoay lưng đối thủ lại rồi kéo về phía mình, nên không bao giờ ra khỏi đài
@@ -1172,7 +1209,7 @@ export class Sim {
     o.hp = Math.max(0, o.hp - damage);
     o.y = 0;
     this.set(o, 'down');
-    o.vx = Math.sin(a.face) * v; o.vz = Math.cos(a.face) * v;
+    o.vx = Exact.sin(a.face) * v; o.vz = Exact.cos(a.face) * v;
     this.hitstop = 10;
     this.last = { attacker: a.id, move: a.move!, advantage: null, damage, result: 'throw' };
     this.events.push({ type: 'hit', x: o.x, y: 0.2, z: o.z, power: damage, counter: false, who: a.id });
@@ -1184,7 +1221,7 @@ export class Sim {
     for (const [f, sign] of [[a, -1], [o, 1]] as const) {
       this.set(f, 'hit');
       f.hitHeight = 'high'; f.stun = 18; f.buf = null; f.y = 0;
-      f.vx = Math.sin(a.face) * 0.05 * sign; f.vz = Math.cos(a.face) * 0.05 * sign;
+      f.vx = Exact.sin(a.face) * 0.05 * sign; f.vz = Exact.cos(a.face) * 0.05 * sign;
     }
     this.events.push({ type: 'escape', x: (a.x + o.x) / 2, y: 1.2, z: (a.z + o.z) / 2 });
   }
@@ -1204,8 +1241,8 @@ export class Sim {
     if (o.state === 'thrown') {
       const u = Math.min(1, Math.max(0, (a.t - THROW.escape) / (THROW.slam - THROW.escape)));
       const d = back ? 0.72 - 2.4 * u * u : 0.72 + 0.35 * u;
-      o.x = a.x + Math.sin(a.face) * d;
-      o.z = a.z + Math.cos(a.face) * d;
+      o.x = a.x + Exact.sin(a.face) * d;
+      o.z = a.z + Exact.cos(a.face) * d;
       o.y = (back ? 0.85 : 0.45) * 4 * u * (1 - u);
       if (a.t >= THROW.slam) this.slam(a, o, m.damage, back ? -0.05 : 0.02);
     }
@@ -1240,11 +1277,11 @@ export class Sim {
     } else if (b.phase === 'mount') {
       b.v = 0;
       const u = Math.min(1, b.t / RIDE.mount), k = u * u * (3 - 2 * u);
-      f.x = f.vx + (b.x - f.vx) * k; f.z = f.vz + (b.z - f.vz) * k; f.y = 0.35 * Math.sin(Math.PI * u);
+      f.x = f.vx + (b.x - f.vx) * k; f.z = f.vz + (b.z - f.vz) * k; f.y = 0.35 * Exact.sin(Math.PI * u);
       f.face = wrap(f.face + wrap(b.h - f.face) * 0.18);
       if (b.t >= RIDE.mount) {
         // lao vào theo phương ngang màn hình; góc xuất phát nằm giữa hai cột cờ
-        const side = this.onLeft(o.id) ? -1 : 1, a = Math.atan2(-this.view.x * side, this.view.z * side);
+        const side = this.onLeft(o.id) ? -1 : 1, a = Exact.atan2(-this.view.x * side, this.view.z * side);
         b.angle = Math.round(a / (Math.PI / 6)) * (Math.PI / 6);
         go('lap'); b.path = lapTrack(b.x, b.z, b.angle);
         this.set(f, 'ride'); f.vx = f.vz = 0;
@@ -1255,18 +1292,18 @@ export class Sim {
       b.y = stepHeight(b.x, b.z, RING);
       if (b.s >= b.path.len) {
         go('horn'); f.aim = true;
-        b.x = Math.cos(b.angle) * (LAP_R + 0.8); b.z = Math.sin(b.angle) * (LAP_R + 0.8); b.y = GROUND; b.v = 0;
-        b.h = Math.atan2(o.x - b.x, o.z - b.z);
+        b.x = Exact.cos(b.angle) * (LAP_R + 0.8); b.z = Exact.sin(b.angle) * (LAP_R + 0.8); b.y = GROUND; b.v = 0;
+        b.h = Exact.atan2(o.x - b.x, o.z - b.z);
         say('horn');
       }
     } else if (b.phase === 'horn') {
-      b.h = Math.atan2(o.x - b.x, o.z - b.z);
+      b.h = Exact.atan2(o.x - b.x, o.z - b.z);
       if (b.t === 14) say('horn');
       if (b.t >= RIDE.horn) {
         // chốt đường lao: từ đây đối thủ bước ngang là thoát
         go('charge');
-        const dx = o.x - b.x, dz = o.z - b.z, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d;
-        const mid = -(b.x * ux + b.z * uz), gap = (r: number) => Math.sqrt(Math.max(0, r * r - (Math.hypot(b.x + ux * mid, b.z + uz * mid)) ** 2));
+        const dx = o.x - b.x, dz = o.z - b.z, d = Exact.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d;
+        const mid = -(b.x * ux + b.z * uz), gap = (r: number) => Math.sqrt(Math.max(0, r * r - Exact.pow(Exact.hypot(b.x + ux * mid, b.z + uz * mid), 2)));
         b.target = d; b.land = Math.min(mid - gap(5), d - 1); b.fly = Math.max(mid + gap(5), d + 0.7); b.end = mid + gap(12.4);
         b.off = d - 0.3; // xuống xe trước chỗ đối thủ rơi
         const inside = (s: number) => Math.max(Math.abs(b.x + ux * s), Math.abs(b.z + uz * s)) < RING - 0.6;
@@ -1280,7 +1317,7 @@ export class Sim {
       b.y = b.s < b.land ? leap(b.s, from, b.land, GROUND, 0) : b.s < b.fly ? 0 : leap(b.s, b.fly, b.end, 0, GROUND);
       if (s0 < b.land && b.s >= b.land) say('land');
       if (!b.hit && b.y < 0.6 && !['down', 'getup', 'thrown', 'throwing', 'ringout'].includes(o.state)) {
-        const dx = o.x - b.x, dz = o.z - b.z, s = Math.sin(b.h), c = Math.cos(b.h), fwd = dx * s + dz * c;
+        const dx = o.x - b.x, dz = o.z - b.z, s = Exact.sin(b.h), c = Exact.cos(b.h), fwd = dx * s + dz * c;
         if (fwd > -0.6 && fwd < 1.3 && Math.abs(dx * c - dz * s) < MOVES.ride.width) { b.hit = true; this.runOver(b, o); }
       }
       if (f.state === 'ride' && b.s >= b.off) {
@@ -1292,12 +1329,12 @@ export class Sim {
     }
 
     const turn = wrap(b.h - h0), jump = b.phase === 'horn' || b.t <= 1;
-    b.pitch += ((jump || b.v < 0.02 ? 0 : -Math.atan2(b.y - y0, b.v) * 0.8) - b.pitch) * 0.3;
+    b.pitch += ((jump || b.v < 0.02 ? 0 : -Exact.atan2(b.y - y0, b.v) * 0.8) - b.pitch) * 0.3;
     b.lean += ((jump ? 0 : Math.max(-0.6, Math.min(0.6, -turn * 13))) - b.lean) * 0.2;
     if (f.state === 'ride') { f.x = b.x; f.y = b.y; f.z = b.z; f.face = b.h; f.pitch = b.pitch; f.lean = b.lean; }
     // xe lách qua đối thủ khi vào đón và khi rời đài
     if (b.phase !== 'charge' && b.phase !== 'horn' && b.y > -0.5 && o.state !== 'air') {
-      const dx = o.x - b.x, dz = o.z - b.z, d = Math.hypot(dx, dz);
+      const dx = o.x - b.x, dz = o.z - b.z, d = Exact.hypot(dx, dz);
       if (d < 0.95 && d > 1e-3) { o.x += (dx / d) * (0.95 - d); o.z += (dz / d) * (0.95 - d); }
     }
   }
@@ -1307,7 +1344,7 @@ export class Sim {
     o.hp = Math.max(0, o.hp - m.damage);
     this.set(o, 'air');
     o.low = false; o.juggle = 0; o.hitHeight = 'mid'; o.y = Math.max(0, o.y); o.vy = 0.075;
-    o.vx = Math.sin(b.h) * m.push; o.vz = Math.cos(b.h) * m.push;
+    o.vx = Exact.sin(b.h) * m.push; o.vz = Exact.cos(b.h) * m.push;
     this.hitstop = 13;
     this.last = { attacker: b.owner, move: 'ride', advantage: null, damage: m.damage, result: 'hit' };
     this.events.push({ type: 'super', x: o.x, y: 1.1, z: o.z, who: b.owner }, { type: 'hit', x: o.x, y: 1.1, z: o.z, power: m.damage, counter: false, who: b.owner });
@@ -1320,7 +1357,7 @@ export class Sim {
     const [a, b] = this.f;
     const solid = (f: Fighter) => !['down', 'thrown', 'throwing', 'ringout', 'mount', 'ride'].includes(f.state) && f.y < 0.7;
     if (!solid(a) || !solid(b)) return;
-    const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz);
+    const dx = b.x - a.x, dz = b.z - a.z, d = Exact.hypot(dx, dz);
     const min = CHARS[a.char].cot || CHARS[b.char].cot ? COT_DIST : MIN_DIST;
     if (d >= min) return;
     const nx = d > 1e-4 ? dx / d : 1, nz = d > 1e-4 ? dz / d : 0, h = (min - d) / 2;
@@ -1328,7 +1365,7 @@ export class Sim {
   }
 
   private updateView() {
-    const [a, b] = this.f, dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz);
+    const [a, b] = this.f, dx = b.x - a.x, dz = b.z - a.z, d = Exact.hypot(dx, dz);
     if (d < 0.3) return;
     let nx = -dz / d, nz = dx / d;
     if (nx * this.view.x + nz * this.view.z < 0) { nx = -nx; nz = -nz; }
@@ -1342,7 +1379,7 @@ export class Sim {
       if (f.state === 'air' && f.y > 0.05) return;
       this.set(f, 'ringout');
       f.vy = Math.min(f.vy, 0);
-      const speed = Math.hypot(f.vx, f.vz);
+      const speed = Exact.hypot(f.vx, f.vz);
       if (speed < 0.03) {
         const k = 0.03 / (speed || 1);
         f.vx = speed ? f.vx * k : Math.sign(f.x) * 0.03;
@@ -1377,6 +1414,7 @@ export class Sim {
     this.phase = 'over';
     this.phaseT = 0;
     this.overReason = winner === null ? 'draw' : reason;
+    this.winner = winner;
     if (winner !== null) this.f[winner].wins++;
     this.events.push({ type: 'over', reason: this.overReason, winner });
   }

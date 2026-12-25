@@ -9,12 +9,14 @@ import { castVoices, engine, greet, music, musicOn, play, spoken, talk, toggleMu
 import { clearInput, endFrame, listen, readInput } from './input';
 import { ACTIONS, defaults, keyName, keyNames, load, PROFILES, rebind, RESERVED, save, type Action, type Profile } from './keys';
 import { View, type Quality } from './render/view';
+import { Online, onlineReady, type Trouble, type Want } from './net/online';
+import { pack, Rollback } from './net/rollback';
 import { AI, type Level } from './sim/ai';
 import { CHAR_IDS, CHARS, movesOf, type CharId } from './sim/chars';
 import { MOVES, type Move } from './sim/moves';
 import { MAX_HP, NO_INPUT, Sim, WINS_NEEDED, type Input } from './sim/sim';
 
-type Mode = 'demo' | 'cpu' | 'duo' | 'train' | 'select';
+type Mode = 'demo' | 'cpu' | 'duo' | 'train' | 'select' | 'online';
 const DUMMIES = ['Đứng yên', 'Ngồi', 'Thủ đứng', 'Thủ ngồi', 'Đánh trả'] as const;
 const LEVEL_NAMES = ['Dễ', 'Vừa', 'Khó'];
 
@@ -43,7 +45,8 @@ const trail = [1, 1], wait = [0, 0];
 function start(m: Mode, lv: Level = level) {
   mode = m; level = lv;
   const any = () => CHAR_IDS[Math.floor(Math.random() * CHAR_IDS.length)];
-  const chars: [CharId, CharId] = m === 'demo' ? [any(), any()] : picks;
+  const chars: [CharId, CharId] = m === 'demo' ? [any(), any()] : m === 'online' ? match!.chars : picks;
+  if (m !== 'online') session = null;
   sim = new Sim(m === 'train', chars);
   view.setCharacters(chars);
   const seed = () => (Math.random() * 2 ** 31) | 1;
@@ -52,7 +55,8 @@ function start(m: Mode, lv: Level = level) {
   trail[0] = trail[1] = 1;
   hud.hidden = m === 'demo';
   train.hidden = m !== 'train';
-  const names = [CHARS[chars[0]].name, CHARS[chars[1]].name + (m === 'cpu' ? ` · ${LEVEL_NAMES[lv]}` : '')];
+  const tag = (i: 0 | 1) => (m === 'online' ? (match!.side === i ? ' · Bạn' : ' · Đối thủ') : i && m === 'cpu' ? ` · ${LEVEL_NAMES[lv]}` : '');
+  const names = [CHARS[chars[0]].name + tag(0), CHARS[chars[1]].name + tag(1)];
   hud.querySelectorAll('.name').forEach((n, i) => (n.textContent = names[i]));
   say('');
   if (m !== 'demo') closeMenu();
@@ -72,21 +76,24 @@ function tick() {
   const p2 = mode === 'train' ? dummyInput() : cpu[1] ? cpu[1].next() : readInput(keys.p2, 1);
   sim.step(p1, p2);
   endFrame();
+  react();
+}
+/** một nhịp khi đấu online: gửi phím của mình, tính trận với phím của đối thủ (hoặc phán đoán) */
+function onlineTick() {
+  const s = session!;
+  if (inputDelay > 0) inputDelay--;
+  const ran = s.tick(inputDelay || menu.innerHTML ? 0 : pack(readInput(keys.solo, 0)));
+  if (ran) endFrame();
+  link?.send(s.packet(), performance.now() - heard > 500);
+  if (sim.events.length || ran) react();
+}
+function react() {
   view.handle(sim);
   if (mode !== 'demo') { play(sim); talk(sim); announce(); }
-  // người thắng hiệp đứng chào
-  if (winner !== null && sim.phase !== 'fight') {
-    const f = sim.f[winner];
-    if (f.state === 'idle' && sim.phase === 'over' && sim.phaseT > 55) { f.state = 'win'; f.t = 0; }
-    if (f.state === 'win') f.t++;
-  }
   for (const e of sim.events) {
-    if (e.type === 'over') winner = e.winner;
-    if (e.type === 'round') winner = null;
     if (e.type === 'match' && mode === 'demo') start('demo');
   }
 }
-let winner: 0 | 1 | null = null;
 
 // ---------- chữ trên màn hình ----------
 let sayTimer = 0;
@@ -212,10 +219,12 @@ function openMenu(html: string, items: Item[], opts: { wide?: boolean; back?: ()
 function closeMenu() { capture = null; menu.innerHTML = ''; back = null; }
 
 function mainMenu() {
+  hangUp();
   if (mode !== 'demo') start('demo');
   openMenu(`<h1>Võ Đài Việt</h1><p class="lead">Đấm, đá, thủ. Thắng hai hiệp bằng hạ gục hoặc đẩy đối thủ rơi khỏi sân đình.</p>`, [
     { text: 'Đấu với máy', go: levelMenu },
     { text: 'Hai người chơi', go: () => selectMenu('duo') },
+    ...(onlineReady ? [{ text: 'Chơi online', go: () => onlineMenu() }] : []),
     { text: 'Luyện tập', go: () => selectMenu('train') },
     { text: 'Cách chơi', go: () => help(mainMenu) },
     { text: 'Phím điều khiển', go: () => keyMenu(mainMenu) },
@@ -223,6 +232,82 @@ function mainMenu() {
     musicItem(),
     voiceItem(),
   ], { hint: 'Chọn bằng ↑ ↓ và Enter. Bấm M để tắt hoặc bật tiếng.' });
+}
+// ---------- chơi online ----------
+let link: Online | null = null, session: Rollback | null = null;
+let match: { side: 0 | 1; chars: [CharId, CharId]; epoch: number; mine: boolean; theirs: boolean } | null = null;
+let heard = 0;
+/** lúc rời thẻ game, và lần rời lâu nhất gần đây kết thúc lúc nào: rời thẻ thì trận của mình đứng lại, đối thủ bỏ đi là do mình */
+let hiddenAt = 0, awayUntil = 0;
+const TITLE = document.title;
+const netBox = $('#net');
+const NET_LOST = 9000;
+/** bỏ hàng chờ hoặc rời trận */
+function hangUp() { link?.close(); link = null; session = null; match = null; netBox.hidden = true; }
+function onlineMenu(note = '') {
+  hangUp(); if (mode !== 'demo') start('demo');
+  openMenu(`<h2>Chơi online</h2><p class="lead">Gặp một người bất kỳ đang tìm trận, hoặc hẹn bạn bè bằng mã phòng.</p><p class="status" role="status">${note}</p>`, [
+    { text: 'Tìm đối thủ ngẫu nhiên', go: () => pickFor({ t: 'queue' }) },
+    { text: 'Tạo phòng riêng', go: () => pickFor({ t: 'host' }) },
+    { text: 'Vào phòng bằng mã', go: () => codeMenu() },
+    { text: 'Quay lại', go: mainMenu },
+  ], { back: mainMenu, hint: 'Hai máy nối thẳng với nhau khi có thể, nên máy đối thủ biết địa chỉ IP của bạn.' });
+}
+function codeMenu() {
+  openMenu('<h2>Vào phòng</h2><form class="join"><input aria-label="Mã phòng" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="MÃ"></form>', [
+    { text: 'Vào phòng', go: () => $<HTMLFormElement>('.join').requestSubmit() },
+    { text: 'Quay lại', go: () => onlineMenu() },
+  ], { back: onlineMenu, hint: 'Mã gồm 5 chữ và số do chủ phòng gửi cho bạn.' });
+  const box = $<HTMLInputElement>('.join input'); box.focus();
+  $('.join').onsubmit = e => { e.preventDefault(); const code = box.value.trim().toUpperCase(); if (/^[A-Z2-9]{5}$/.test(code)) pickFor({ t: 'join', code }); else box.select(); };
+}
+function pickFor(want: Want) { selectMenu('online', level, 0, () => search(want)); }
+function search(want: Want) {
+  hangUp(); start('demo');
+  const code = want.t === 'join' ? want.code : undefined;
+  waitMenu(want, undefined, code ? 'Đang vào phòng…' : 'Đang kết nối…');
+  const me: Online = link = new Online(want, picks[0], {
+    waiting: c => { if (link === me && mode !== 'cpu') waitMenu(want, c, c ? 'Đang chờ bạn của bạn vào phòng…' : 'Đang tìm đối thủ…'); },
+    match: (side, chars) => { if (link !== me) return; match = { side, chars, epoch: 1, mine: false, theirs: false }; startOnline(); },
+    packet: p => { if (link === me && session) { heard = performance.now(); session.receive(p); } },
+    again: () => { if (link !== me || !match) return; match.theirs = true; if (match.mine) rematch(); else if (sim.phase === 'matchEnd') matchMenu(sim.winner!); },
+    gone: () => { if (link === me) opponentLeft(); },
+    trouble: (why: Trouble) => { if (link !== me) return; const text = { code: 'Không tìm thấy phòng này. Kiểm tra lại mã nhé.', version: 'Hai bên đang chơi hai bản khác nhau. Cả hai tải lại trang rồi thử lại.', lobby: 'Không kết nối được máy chủ ghép cặp. Thử lại sau ít phút.' }[why]; if (mode === 'cpu') { hangUp(); return; } onlineMenu(text); },
+  });
+}
+function waitMenu(want: Want, code: string | undefined, text: string) {
+  const url = code ? `${location.origin}${location.pathname}#phong=${code}` : '';
+  openMenu(`<h2>${code ? 'Phòng của bạn' : 'Tìm trận'}</h2>${code ? `<p class="lead">Gửi mã này hoặc đường dẫn cho bạn bè:</p><p class="code">${code}</p>` : ''}<p class="status" role="status">${text}</p>`, [
+    ...(code ? [{ text: 'Chép đường dẫn', go: (b: HTMLButtonElement) => { navigator.clipboard?.writeText(url).then(() => { b.textContent = 'Đã chép!'; }, () => { b.textContent = url; }); } }] : []),
+    ...(want.t === 'queue' ? LEVEL_NAMES.map((l, i) => ({ text: `Đấu với máy trong lúc chờ · ${l}`, go: () => { start('cpu', i as Level); netBox.hidden = false; netBox.classList.remove('bad'); netBox.textContent = 'Đang tìm đối thủ online…'; } })) : []),
+    { text: 'Hủy', go: () => onlineMenu() },
+  ], { back: onlineMenu });
+}
+function startOnline() {
+  if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+  match!.mine = match!.theirs = false; heard = performance.now(); acc = 0;
+  session = null; start('online'); session = new Rollback(sim, match!.side, match!.epoch);
+  note(match!.side, 'Bạn ở bên này!');
+  if (document.hidden) document.title = '⚔ Đã có đối thủ!';
+}
+function rematch() { match!.epoch++; startOnline(); }
+function opponentLeft() {
+  const ended = sim.phase === 'matchEnd', away = document.hidden || performance.now() < awayUntil; hangUp();
+  mode = 'online'; say('');
+  openMenu(`<h1>${ended ? 'Đối thủ đã đi' : away ? 'Trận đã kết thúc' : 'Bạn thắng!'}</h1><p class="lead">${ended ? 'Đối thủ đã rời phòng.' : away ? 'Bạn rời thẻ game quá lâu nên đối thủ đã đi.' : 'Đối thủ đã rời trận hoặc mất mạng.'}</p>`, [
+    { text: 'Tìm đối thủ khác', go: () => search({ t: 'queue' }) }, { text: 'Về trình đơn chính', go: () => { hangUp(); mainMenu(); } },
+  ], { back: onlineMenu });
+}
+/** dòng trạng thái đường truyền; đối thủ im lặng quá lâu thì coi như đã rời */
+let lineAt = 0;
+function watchLine(now: number) {
+  if (!session || !link) return;
+  if (session.desync) { onlineMenu('Hai máy tính ra kết quả khác nhau nên trận đấu bị hủy, không tính thua ai. Cả hai tải lại trang rồi thử lại.'); return; }
+  const quiet = performance.now() - heard;
+  if (quiet > NET_LOST) return opponentLeft();
+  if (now - lineAt < 400) return; lineAt = now;
+  netBox.hidden = false; netBox.classList.toggle('bad', quiet > 1200);
+  netBox.textContent = quiet > 1200 ? `Đang chờ đối thủ… ${Math.ceil((NET_LOST - quiet) / 1000)}` : `${session.ping} ms · ${link.direct ? 'nối thẳng' : 'qua máy chủ'}`;
 }
 function levelMenu() {
   if (mode !== 'demo') start('demo');
@@ -232,9 +317,9 @@ function levelMenu() {
   ], { back: mainMenu });
 }
 /** chọn lần lượt hai võ sĩ; thẻ đang trỏ tới hiện ngay trên sân */
-function selectMenu(m: 'cpu' | 'duo' | 'train', lv: Level = level, who: 0 | 1 = 0) {
-  const roles = { cpu: ['Bạn', 'Đối thủ'], duo: ['Người 1', 'Người 2'], train: ['Bạn', 'Đối thủ tập'] }[m];
-  mode = 'select'; paused = false; winner = null;
+function selectMenu(m: 'cpu' | 'duo' | 'train' | 'online', lv: Level = level, who: 0 | 1 = 0, then?: () => void) {
+  const roles = { cpu: ['Bạn', 'Đối thủ'], duo: ['Người 1', 'Người 2'], train: ['Bạn', 'Đối thủ tập'], online: ['Bạn', 'Đối thủ'] }[m];
+  mode = 'select'; paused = false;
   hud.hidden = train.hidden = true;
   say('');
   const show = (id: CharId) => {
@@ -242,17 +327,17 @@ function selectMenu(m: 'cpu' | 'duo' | 'train', lv: Level = level, who: 0 | 1 = 
     sim = new Sim(true, picks);
     Object.assign(sim.f[0], { x: -0.85, face: 0.3 }); Object.assign(sim.f[1], { x: 0.85, face: -0.3 });
     view.setCharacters(picks); castVoices(picks);
-    menu.querySelectorAll('.role').forEach((r, i) => (r.querySelector('b')!.textContent = CHARS[picks[i]].name));
+    menu.querySelectorAll('.role').forEach((r, i) => (r.querySelector('b')!.textContent = m === 'online' && i ? '?' : CHARS[picks[i]].name));
   };
   const bar = (label: string, n: number) => `<span class="stat">${label}<i style="--n:${n}"></i></span>`;
-  const back = () => (who ? selectMenu(m, lv, 0) : m === 'cpu' ? levelMenu() : mainMenu());
+  const back = () => (who ? selectMenu(m, lv, 0) : m === 'cpu' ? levelMenu() : m === 'online' ? onlineMenu() : mainMenu());
   menu.innerHTML = `<div class="select"><h2>${roles[who]} chọn nhân vật</h2>
     <div class="roles">${roles.map((r, i) => `<p class="role${i === who ? ' now' : ''}"><span>${r}</span><b></b></p>`).join('')}</div>
     <div class="list cards">${CHAR_IDS.map(id => { const c = CHARS[id]; return `<button class="card" data-id="${id}"><strong>${c.name}</strong><em>${c.style}</em><span class="about">${c.about}</span>${bar('Tốc độ', c.stats.speed)}${bar('Sức mạnh', c.stats.power)}${bar('Tầm đánh', c.stats.reach)}</button>`; }).join('')}
       <button class="card any"><strong>?</strong><em>Ngẫu nhiên</em></button></div>
     <p class="hint">Chọn bằng ← → và Enter. Esc để quay lại.</p></div>`;
   goBack(back);
-  const next = () => (who ? start(m, lv) : selectMenu(m, lv, 1));
+  const next = () => (then ? then() : who ? start(m as Mode, lv) : selectMenu(m, lv, 1));
   menu.querySelectorAll<HTMLButtonElement>('.card').forEach(b => {
     const id = b.dataset.id as CharId | undefined;
     if (id) { b.onfocus = b.onpointerenter = () => { if (picks[who] !== id) show(id); }; }
@@ -263,6 +348,12 @@ function selectMenu(m: 'cpu' | 'duo' | 'train', lv: Level = level, who: 0 | 1 = 
 }
 
 function pauseMenu() {
+  if (mode === 'online') { // trận online không dừng được
+    openMenu('<h2>Trận đang diễn ra</h2><p class="lead">Đấu online không tạm dừng được, đối thủ vẫn đánh tiếp.</p>', [
+      { text: 'Đấu tiếp', go: resume }, musicItem(), voiceItem(), { text: 'Rời trận', go: () => onlineMenu() },
+    ], { back: resume });
+    return;
+  }
   paused = true;
   openMenu('<h2>Tạm dừng</h2>', [
     { text: 'Tiếp tục', go: resume },
@@ -278,6 +369,15 @@ function pauseMenu() {
 }
 function resume() { paused = false; closeMenu(); clearInput(); inputDelay = 8; }
 function matchMenu(w: 0 | 1) {
+  if (mode === 'online' && match) {
+    say('');
+    openMenu(`<h1>${w === match.side ? 'Bạn thắng!' : 'Bạn thua'}</h1><p class="lead">Tỉ số ${sim.f[match.side].wins} – ${sim.f[1 - match.side].wins}</p><p class="status" role="status">${match.mine ? 'Đang chờ đối thủ đồng ý đấu lại…' : match.theirs ? 'Đối thủ muốn đấu lại!' : ''}</p>`, [
+      ...(match.mine ? [] : [{ text: 'Đấu lại', go: () => { match!.mine = true; link?.again(); if (match!.theirs) rematch(); else matchMenu(w); } }]),
+      { text: 'Tìm đối thủ khác', go: () => search({ t: 'queue' }) },
+      { text: 'Về trình đơn chính', go: () => { hangUp(); mainMenu(); } },
+    ]);
+    return;
+  }
   const title = mode === 'cpu' ? (w === 0 ? 'Bạn thắng!' : 'Máy thắng') : `${CHARS[sim.f[w].char].name} thắng!`;
   say('');
   openMenu(`<h1>${title}</h1><p class="lead">Tỉ số ${sim.f[0].wins} – ${sim.f[1].wins}</p>`, [
@@ -379,7 +479,11 @@ listen(code => {
   return false;
 }, code => !menu.innerHTML && (mode === 'duo' ? [keys.p1, keys.p2] : [keys.solo]).some(k => Object.values(k).flat().includes(code)));
 addEventListener('pointerdown', unlock);
-document.addEventListener('visibilitychange', () => { if (document.hidden && mode !== 'demo' && mode !== 'select' && !paused && sim.phase !== 'matchEnd') pauseMenu(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) hiddenAt = performance.now();
+  else { document.title = TITLE; if (performance.now() - hiddenAt > 3000) awayUntil = performance.now() + 3000; }
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden && mode !== 'online' && mode !== 'demo' && mode !== 'select' && !paused && sim.phase !== 'matchEnd') pauseMenu(); });
 
 // ---------- vòng lặp ----------
 let last = performance.now(), acc = 0;
@@ -387,11 +491,12 @@ function loop(now: number) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   // quay chậm ngay sau đòn kết liễu
-  const speed = sim.phase === 'over' && sim.phaseT < 40 && sim.overReason !== 'time' ? 0.35 : 1;
+  const speed = mode !== 'online' && sim.phase === 'over' && sim.phaseT < 40 && sim.overReason !== 'time' ? 0.35 : 1;
+  if (mode === 'online') watchLine(now);
   if (mode === 'select') sim.frame += dt * 60;
   else if (!paused) {
     acc += dt * 60 * speed;
-    for (let n = 0; acc >= 1 && n < 6; n++, acc--) tick();
+    for (let n = 0; acc >= 1 && n < 6; n++, acc--) mode === 'online' ? session && onlineTick() : tick();
     if (acc > 1) acc = 0;
   }
   autoQuality(dt);
@@ -406,7 +511,10 @@ function loop(now: number) {
 }
 start('demo');
 mainMenu();
+// mở từ đường dẫn mời của bạn bè
+const invite = /^#phong=([A-Za-z2-9]{5})$/.exec(location.hash);
+if (invite && onlineReady) pickFor({ t: 'join', code: invite[1].toUpperCase() });
 requestAnimationFrame(loop);
 
 // tiện gỡ lỗi khi chạy `npm run dev`
-if (import.meta.env.DEV) Object.assign(window, { game: { get sim() { return sim; }, start, view, setPaused(v: boolean) { paused = v; }, tick, spoken } });
+if (import.meta.env.DEV) Object.assign(window, { game: { get sim() { return sim; }, start, view, setPaused(v: boolean) { paused = v; }, tick, spoken, get net() { return session && { frame: session.frame, ping: session.ping, replayed: session.replayed, desync: session.desync, direct: link?.direct, side: session.side }; } } });
