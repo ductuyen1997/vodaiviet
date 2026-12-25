@@ -1,0 +1,102 @@
+/** Âm thanh tổng hợp bằng WebAudio, không cần tệp ngoài. */
+import type { Sim } from './sim/sim';
+
+let ctx: AudioContext | null = null, out: GainNode, noise: AudioBuffer;
+export let muted = false;
+
+/** trình duyệt chỉ cho phát tiếng sau khi người chơi bấm phím hoặc chuột */
+export function unlock() {
+  if (ctx) { if (ctx.state === 'suspended') void ctx.resume(); return; }
+  ctx = new AudioContext();
+  out = ctx.createGain(); out.gain.value = muted ? 0 : 0.5;
+  const comp = ctx.createDynamicsCompressor(); out.connect(comp).connect(ctx.destination);
+  noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+  const d = noise.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+}
+export function toggleMute() { muted = !muted; if (ctx) out.gain.value = muted ? 0 : 0.5; return muted; }
+
+function hiss(freq: number, q: number, len: number, vol: number, to = freq, type: BiquadFilterType = 'bandpass', delay = 0) {
+  if (!ctx) return;
+  const t = ctx.currentTime + delay, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+  s.buffer = noise; f.type = type; f.Q.value = q;
+  f.frequency.setValueAtTime(freq, t); f.frequency.exponentialRampToValueAtTime(to, t + len);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + len);
+  s.connect(f).connect(g).connect(out); s.start(t, Math.random() * 0.5, len);
+}
+function tone(from: number, to: number, len: number, vol: number, type: OscillatorType = 'sine', delay = 0) {
+  if (!ctx) return;
+  const t = ctx.currentTime + delay, o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = type; o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(to, t + len);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + len);
+  o.connect(g).connect(out); o.start(t); o.stop(t + len);
+}
+const drum = (delay: number, vol = 0.9) => { tone(150, 62, 0.5, vol, 'sine', delay); hiss(900, 0.7, 0.07, vol * 0.5, 300, 'lowpass', delay); };
+
+export function play(sim: Sim) {
+  for (const e of sim.events) {
+    switch (e.type) {
+      case 'swing': hiss(e.heavy ? 500 : 900, 1.4, e.heavy ? 0.2 : 0.12, 0.16, e.heavy ? 1600 : 2400); break;
+      case 'hit': {
+        const p = Math.min(1.4, e.power / 24);
+        tone(190 - p * 40, 45, 0.12 + p * 0.09, 0.7 + p * 0.25);
+        hiss(2600, 0.6, 0.06 + p * 0.03, 0.55, 500);
+        if (e.counter) tone(880, 320, 0.1, 0.16, 'square');
+        break;
+      }
+      case 'guard': tone(420, 210, 0.07, 0.28, 'triangle'); hiss(1500, 2, 0.05, 0.28, 900); break;
+      case 'land': tone(95, 38, 0.24, 0.8); hiss(420, 0.7, 0.18, 0.4, 120, 'lowpass'); break;
+      case 'grab': hiss(700, 1, 0.09, 0.3, 350); break;
+      case 'super': hiss(400, 0.8, 0.5, 0.45, 3200); tone(70, 210, 0.5, 0.5, 'triangle'); drum(0.02); drum(0.5, 0.6); break;
+      case 'pound': tone(e.last ? 150 : 210, 48, e.last ? 0.24 : 0.1, e.last ? 0.95 : 0.6); hiss(e.last ? 1800 : 2800, 0.7, e.last ? 0.12 : 0.05, 0.5, 500); break;
+      case 'choke':
+        if (e.what === 'beat') { hiss(700, 3, 0.16, 0.3, 1500); tone(170, 120, 0.12, 0.2, 'triangle'); }
+        else hiss(900, 1.2, 0.4, 0.4, 3600);
+        break;
+      case 'squad':
+        if (e.what === 'call') { drum(0, 0.8); drum(0.22, 0.9); }
+        else if (e.what === 'enter') for (let i = 0; i < 9; i++) drum(0.2 + i * 0.13, 0.35 + i * 0.05);
+        else if (e.what === 'charge') { tone(70, 640, 0.7, 0.16, 'sawtooth'); hiss(1800, 2, 0.7, 0.2, 7000); }
+        else if (e.what === 'lock') tone(880, 1300, 0.12, 0.18, 'square');
+        else hiss(6000, 0.8, 0.3, 0.45, 900);
+        break;
+      case 'zap':
+        if (e.what === 'beat') { tone(122, 96, 0.17, 0.2, 'sawtooth'); tone(61, 52, 0.17, 0.16, 'square'); hiss(5200, 1.5, 0.15, 0.4, 3000); }
+        else if (e.what === 'jolt') { tone(130, 100, 0.2, 0.18, 'sawtooth'); hiss(5600, 1.5, 0.2, 0.35, 2600); }
+        else { hiss(6000, 0.6, 0.5, 0.6, 300); drum(0, 1); }
+        break;
+      case 'bike':
+        if (e.what === 'whistle') { tone(1500, 2700, 0.16, 0.22); tone(2700, 1700, 0.26, 0.22, 'sine', 0.17); tone(1700, 2900, 0.2, 0.2, 'sine', 0.44); }
+        else if (e.what === 'horn') for (const f of [415, 520]) tone(f, f * 0.99, 0.17, 0.13, 'square');
+        else if (e.what === 'land') { tone(110, 40, 0.22, 0.8); hiss(3200, 1.2, 0.35, 0.25, 1500); }
+        else if (e.what === 'go' || e.what === 'jump') hiss(2400, 3, 0.45, 0.16, 1500);
+        break;
+      case 'escape': tone(520, 780, 0.12, 0.25, 'triangle'); break;
+      case 'round': drum(0.1); drum(0.55); break;
+      case 'fight': drum(0); drum(0.13, 0.7); drum(0.26); break;
+      case 'over': for (let i = 0; i < 7; i++) drum(0.25 + i * 0.11, 0.5 + i * 0.06); hiss(900, 0.4, 1.8, 0.22, 1300, 'bandpass', 0.2); break;
+      case 'match': drum(0); drum(0.3); drum(0.6); break;
+    }
+  }
+}
+
+/** tiếng máy xe: cao độ và độ lớn bám theo tốc độ; gọi mỗi khung hình */
+let motor: { a: OscillatorNode; b: OscillatorNode; f: BiquadFilterNode; g: GainNode } | null = null;
+export function engine(sim: Sim, on: boolean) {
+  if (!ctx) return;
+  const b = on ? sim.bike : null;
+  if (!motor) {
+    if (!b) return;
+    const a = ctx.createOscillator(), c = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    a.type = 'sawtooth'; c.type = 'square'; f.type = 'lowpass'; f.Q.value = 2; g.gain.value = 0;
+    a.connect(f); c.connect(f); f.connect(g).connect(out); a.start(); c.start();
+    motor = { a, b: c, f, g };
+  }
+  const t = ctx.currentTime, set = (p: AudioParam, v: number, k: number) => p.setTargetAtTime(v, t, k);
+  if (!b) { set(motor.g.gain, 0, 0.08); return; }
+  // nẹt pô khi chờ lao vào, sang số khi chạy
+  const rev = b.phase === 'horn' ? 0.55 + 0.45 * Math.sin(b.t * 0.42) : b.v < 0.03 ? 0.12 : 0.35 + ((b.v * 7) % 0.9) * 0.55 + b.v * 0.5;
+  const far = Math.min(1, 9 / (4 + Math.max(0, b.phase === 'arrive' ? Math.hypot(b.x, b.z) : 0)));
+  set(motor.a.frequency, 48 + rev * 105, 0.05); set(motor.b.frequency, (48 + rev * 105) * 0.502, 0.05);
+  set(motor.f.frequency, 380 + rev * 1500, 0.06); set(motor.g.gain, (0.07 + rev * 0.1) * far, 0.06);
+}

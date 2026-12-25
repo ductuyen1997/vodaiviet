@@ -1,0 +1,368 @@
+/** Mọi chất liệu đều vẽ bằng mã, không cần tệp ảnh. */
+import * as THREE from 'three';
+
+export function rng(a: number) {
+  return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+
+type Draw = (c: CanvasRenderingContext2D, w: number, h: number) => void;
+export function paint(w: number, h: number, draw: Draw) {
+  const el = document.createElement('canvas');
+  el.width = w; el.height = h;
+  draw(el.getContext('2d')!, w, h);
+  return el;
+}
+export function tex(el: HTMLCanvasElement, opts: { data?: boolean; repeat?: [number, number] } = {}) {
+  const t = new THREE.CanvasTexture(el);
+  if (!opts.data) t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  if (opts.repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...opts.repeat); }
+  return t;
+}
+
+/** nhiễu fbm lặp liền mạch, giá trị 0..1 */
+export function noise(size: number, cells: number, octaves: number, seed: number) {
+  const out = new Float32Array(size * size), r = rng(seed);
+  let amp = 0.5, sum = 0;
+  for (let o = 0; o < octaves; o++, cells *= 2, amp *= 0.5) {
+    const g = Float32Array.from({ length: cells * cells }, r);
+    sum += amp;
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const fx = (x / size) * cells, fy = (y / size) * cells, x0 = Math.floor(fx), y0 = Math.floor(fy);
+      let u = fx - x0, v = fy - y0; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v);
+      const x1 = (x0 + 1) % cells, y1 = ((y0 + 1) % cells) * cells, yy = y0 * cells;
+      out[y * size + x] += amp * ((g[yy + x0] * (1 - u) + g[yy + x1] * u) * (1 - v) + (g[y1 + x0] * (1 - u) + g[y1 + x1] * u) * v);
+    }
+  }
+  return out.map(v => v / sum);
+}
+export function gray(n: Float32Array, lo: number, hi: number) {
+  const s = Math.sqrt(n.length);
+  return paint(s, s, c => {
+    const im = c.createImageData(s, s);
+    n.forEach((v, i) => { const g = lo + (hi - lo) * v; im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = g; im.data[i * 4 + 3] = 255; });
+    c.putImageData(im, 0, 0);
+  });
+}
+const soft = noise(256, 4, 5, 11), grit = noise(256, 32, 3, 5);
+const SOFT = gray(soft, 60, 255), GRIT = gray(grit, 90, 255);
+function overlay(c: CanvasRenderingContext2D, img: HTMLCanvasElement, w: number, h: number, scale: number, alpha: number, mode: GlobalCompositeOperation = 'multiply') {
+  c.save(); c.globalCompositeOperation = mode; c.globalAlpha = alpha; c.scale(scale, scale);
+  c.fillStyle = c.createPattern(img, 'repeat')!; c.fillRect(0, 0, w / scale, h / scale); c.restore();
+}
+
+/** vải: sợi dệt mịn cộng nếp gấp chéo */
+export const cloth = () => {
+  const bump = paint(512, 512, (c, w, h) => {
+    c.drawImage(gray(noise(512, 3, 3, 21), 70, 190), 0, 0);
+    c.globalAlpha = 0.16;
+    const r = rng(3);
+    for (let i = 0; i < 26; i++) { // nếp nhăn dài
+      const x = r() * w, y = r() * h, l = 90 + r() * 170;
+      for (const [dx, col] of [[0, '#fff'], [9, '#000']] as const) {
+        c.strokeStyle = col; c.lineWidth = 9; c.lineCap = 'round'; c.beginPath(); c.moveTo(x + dx, y); c.quadraticCurveTo(x + 40 + dx, y + l * 0.5, x + 10 + dx + r() * 60, y + l); c.stroke();
+      }
+    }
+    c.globalAlpha = 0.13; c.fillStyle = '#000';
+    for (let i = 0; i < w; i += 4) { c.fillRect(i, 0, 1.5, h); c.fillRect(0, i, w, 1.5); }
+  });
+  const shade = paint(512, 512, c => { c.drawImage(gray(noise(512, 3, 4, 21), 196, 268), 0, 0); });
+  return { bump, shade };
+};
+
+/** áo võ: cổ chéo, viền, đường may, phù hiệu. u = 0.5 là chính giữa ngực, v từ gấu áo lên cổ */
+export function jacket(suit: string, trim: string, badge: string, skin: string, shade: HTMLCanvasElement, back: [string, string] = ['VÕ', 'VIỆT']) {
+  return paint(1024, 1024, (c, w, h) => {
+    c.fillStyle = suit; c.fillRect(0, 0, w, h);
+    c.globalCompositeOperation = 'multiply'; c.drawImage(shade, 0, 0, w, h); c.globalCompositeOperation = 'source-over';
+    const X = 512;
+    // khoảng hở cổ
+    c.fillStyle = skin; c.beginPath(); c.moveTo(X - 120, 0); c.lineTo(X + 8, 330); c.lineTo(X + 120, 0); c.fill();
+    const g = c.createLinearGradient(0, 40, 0, 330); g.addColorStop(0, 'rgba(70,20,10,.05)'); g.addColorStop(1, 'rgba(70,20,10,.6)');
+    c.fillStyle = g; c.fill();
+    const band = (pts: number[][], width: number, col: string) => { c.strokeStyle = col; c.lineWidth = width; c.lineJoin = 'round'; c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.stroke(); };
+    // vạt phải nằm dưới, vạt trái đè lên, kéo xuống đai
+    for (const pts of [[[X - 132, -10], [X + 8, 338], [X + 96, 640]], [[X + 132, -10], [X + 2, 322], [X - 110, 660], [X - 126, 1024]]]) {
+      band(pts.map(([x, y]) => [x + 6, y + 8]), 46, 'rgba(0,0,0,.28)');
+      band(pts, 40, trim); band(pts, 28, suit); band(pts, 14, trim);
+    }
+    // phù hiệu ngực trái
+    c.save(); c.translate(X + 104, 380);
+    c.fillStyle = badge; c.beginPath(); c.moveTo(0, -40); c.lineTo(36, -24); c.quadraticCurveTo(36, 28, 0, 48); c.quadraticCurveTo(-36, 28, -36, -24); c.fill();
+    c.strokeStyle = '#7a1d14'; c.lineWidth = 5; c.stroke();
+    c.beginPath(); c.arc(0, 0, 15, 0, 7); c.fillStyle = '#b3221a'; c.fill(); c.restore();
+    // đường may sườn và gấu
+    c.strokeStyle = 'rgba(0,0,0,.25)'; c.lineWidth = 4;
+    for (const x of [256, 768]) { c.beginPath(); c.moveTo(x, 200); c.lineTo(x, h); c.stroke(); }
+    c.setLineDash([10, 7]); c.strokeStyle = 'rgba(255,255,255,.3)'; c.lineWidth = 3; c.beginPath(); c.moveTo(0, h - 26); c.lineTo(w, h - 26); c.stroke(); c.setLineDash([]);
+    // chữ sau lưng (mặt sau nằm ở hai mép ảnh)
+    c.fillStyle = trim; c.font = '64px Bungee, sans-serif'; c.textAlign = 'center';
+    c.fillText(back[1], 0, 400); c.fillText(back[1], w, 400);
+    c.font = `${back[0].length > 4 ? 34 : 46}px Bungee, sans-serif`; c.fillText(back[0], 0, 330); c.fillText(back[0], w, 330);
+  });
+}
+
+/** khuôn mặt chiếu thẳng từ phía trước; đơn vị vẽ là mét, gốc ở giữa đầu */
+export function face(skin: string, hair: string, soft: boolean, street = false, old = false) {
+  return paint(1024, 1024, c => {
+    c.fillStyle = skin; c.fillRect(0, 0, 1024, 1024);
+    overlay(c, GRIT, 1024, 1024, 1.5, 0.1);
+    c.translate(512, 512); c.scale(1024 / 0.2, -1024 / 0.28);
+    const blob = (x: number, y: number, rx: number, ry: number, col: string, a: number) => {
+      c.save(); c.translate(x, y); c.scale(rx, ry);
+      const g = c.createRadialGradient(0, 0, 0, 0, 0, 1); g.addColorStop(0, col); g.addColorStop(1, 'rgba(0,0,0,0)');
+      c.globalAlpha = a; c.fillStyle = g; c.beginPath(); c.arc(0, 0, 1, 0, 7); c.fill(); c.restore();
+    };
+    const el = (x: number, y: number, rx: number, ry: number, col: string) => { c.fillStyle = col; c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, 7); c.fill(); };
+    for (const s of [-1, 1]) {
+      blob(s * 0.044, -0.028, 0.026, 0.022, '#c4402a', soft ? 0.34 : 0.2);
+      blob(s * 0.031, 0.014, 0.024, 0.018, '#5a2412', 0.5);
+      // mắt
+      c.save(); c.beginPath(); c.moveTo(s * 0.0165, 0.006); c.quadraticCurveTo(s * 0.028, 0.0205, s * 0.0455, 0.0125); c.quadraticCurveTo(s * 0.034, 0.0005, s * 0.0165, 0.006); c.fillStyle = '#f3ece2'; c.fill(); c.clip();
+      el(s * 0.0305, 0.009, 0.0064, 0.0068, '#2c170d'); el(s * 0.0305, 0.009, 0.003, 0.0032, '#050303'); el(s * 0.0305 + 0.0022, 0.0118, 0.0014, 0.0014, '#fff');
+      blob(s * 0.031, 0.018, 0.018, 0.006, '#000', 0.5); c.restore();
+      c.strokeStyle = '#1c0e09'; c.lineCap = 'round'; c.lineWidth = soft ? 0.0032 : 0.0025;
+      c.beginPath(); c.moveTo(s * 0.016, 0.007); c.quadraticCurveTo(s * 0.028, 0.0215, s * (soft ? 0.049 : 0.0465), 0.014); c.stroke();
+      // lông mày
+      c.fillStyle = hair; c.beginPath(); c.moveTo(s * 0.013, 0.0245); c.quadraticCurveTo(s * 0.034, 0.038, s * 0.053, 0.0285);
+      c.quadraticCurveTo(s * 0.034, soft ? 0.033 : 0.0305, s * 0.013, soft ? 0.0195 : 0.017); c.fill();
+      blob(s * 0.0075, -0.0315, 0.004, 0.0028, '#3a120a', 0.9); // lỗ mũi
+      blob(s * 0.014, -0.026, 0.006, 0.012, '#7c3218', 0.3);
+    }
+    blob(0, -0.082, 0.03, 0.008, '#6a2a16', 0.35);
+    // môi
+    c.fillStyle = soft ? '#b5483f' : '#a55a45';
+    c.beginPath(); c.moveTo(-0.0225, -0.056); c.quadraticCurveTo(-0.008, -0.048, 0, -0.0515); c.quadraticCurveTo(0.008, -0.048, 0.0225, -0.056); c.quadraticCurveTo(0, -0.071, -0.0225, -0.056); c.fill();
+    if (street) {
+      // vết cắt ngang lông mày, râu lún phún và băng dán sống mũi
+      c.strokeStyle = skin; c.lineWidth = 0.003; c.beginPath(); c.moveTo(0.041, 0.041); c.lineTo(0.037, 0.024); c.stroke();
+      const r = rng(4); c.fillStyle = 'rgba(30,18,12,.5)';
+      for (let i = 0; i < 260; i++) { const a = r() * Math.PI, d = 0.03 + r() * 0.022; c.beginPath(); c.arc(Math.cos(a) * d, -0.062 - Math.sin(a) * d * 0.9, 0.0006, 0, 7); c.fill(); }
+      c.fillStyle = '#efe3cf'; c.beginPath(); c.roundRect(-0.021, -0.013, 0.042, 0.011, 0.004); c.fill();
+      c.fillStyle = '#d9c7aa'; c.fillRect(-0.0065, -0.013, 0.013, 0.011);
+    }
+    if (old) { // nếp nhăn trán, đuôi mắt và rãnh má
+      c.strokeStyle = 'rgba(90,40,20,.45)'; c.lineWidth = 0.0013;
+      const line = (x0: number, y0: number, x1: number, y1: number, x2: number, y2: number) => { c.beginPath(); c.moveTo(x0, y0); c.quadraticCurveTo(x1, y1, x2, y2); c.stroke(); };
+      for (const y of [0.046, 0.054, 0.062]) line(-0.034, y, 0, y + 0.005, 0.034, y);
+      for (const s of [-1, 1]) { line(s * 0.017, -0.028, s * 0.031, -0.04, s * 0.032, -0.058); line(s * 0.02, -0.002, s * 0.032, -0.0075, s * 0.045, 0); for (const d of [-0.006, 0, 0.006]) line(s * 0.05, 0.012 + d * 0.4, s * 0.055, 0.012 + d, s * 0.061, 0.011 + d * 1.6); }
+    }
+    c.strokeStyle = '#4c1810'; c.lineWidth = 0.0018; c.beginPath(); c.moveTo(-0.022, -0.056); c.quadraticCurveTo(0, -0.0595, 0.022, -0.056); c.stroke();
+  });
+}
+
+/** tóc: sợi dọc */
+export const strands = () => paint(256, 256, c => {
+  c.fillStyle = '#888'; c.fillRect(0, 0, 256, 256);
+  const r = rng(9);
+  for (let i = 0; i < 700; i++) { c.strokeStyle = r() > 0.5 ? 'rgba(255,255,255,.35)' : 'rgba(0,0,0,.4)'; c.lineWidth = 1 + r(); const x = r() * 256; c.beginPath(); c.moveTo(x, 0); c.bezierCurveTo(x + 5, 80, x - 5, 170, x, 256); c.stroke(); }
+});
+
+/** sàn đấu: màu và độ gồ ghề vẽ cùng một bố cục */
+export function floor() {
+  const S = 2048, n = 10, q = S / n;
+  const motif = (c: CanvasRenderingContext2D, ink: string) => {
+    c.save(); c.strokeStyle = c.fillStyle = ink;
+    c.lineWidth = 26; c.strokeRect(62, 62, S - 124, S - 124); c.lineWidth = 7; c.strokeRect(104, 104, S - 208, S - 208);
+    c.translate(S / 2, S / 2);
+    for (const [r, w] of [[430, 13], [402, 5], [292, 5], [262, 9], [146, 6]]) { c.lineWidth = w; c.beginPath(); c.arc(0, 0, r, 0, 7); c.stroke(); }
+    const around = (k: number, f: () => void) => { for (let i = 0; i < k; i++) { c.save(); c.rotate((i / k) * Math.PI * 2); f(); c.restore(); } };
+    around(14, () => { c.beginPath(); c.moveTo(-22, 56); c.lineTo(0, 134); c.lineTo(22, 56); c.fill(); });
+    around(72, () => c.fillRect(-4, 312, 8, 72));
+    around(18, () => { c.lineWidth = 6; c.beginPath(); c.arc(0, 205, 25, 0, 7); c.stroke(); c.beginPath(); c.arc(0, 205, 9, 0, 7); c.fill(); });
+    around(16, () => { // chim lạc bay quanh vành ngoài
+      c.beginPath(); c.moveTo(-34, 458); c.quadraticCurveTo(-6, 446, 14, 462); c.lineTo(46, 456); c.lineTo(16, 474); c.quadraticCurveTo(2, 500, -20, 496); c.lineTo(-6, 474); c.quadraticCurveTo(-20, 470, -34, 458); c.fill();
+    });
+    c.restore();
+  };
+  const color = paint(S, S, c => {
+    const r = rng(7);
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { c.fillStyle = `hsl(${12 + r() * 9} ${34 + r() * 9}% ${43 + r() * 9}%)`; c.fillRect(i * q, j * q, q, q); }
+    overlay(c, SOFT, S, S, 4, 0.55); overlay(c, GRIT, S, S, 1.6, 0.4);
+    c.globalAlpha = 0.82; motif(c, '#e6d2a2'); c.globalAlpha = 1;
+    // mòn ở giữa sân, sẫm ở rìa
+    overlay(c, SOFT, S, S, 1.3, 0.35);
+    const g = c.createRadialGradient(S / 2, S / 2, S * 0.2, S / 2, S / 2, S * 0.74); g.addColorStop(0, 'rgba(255,225,180,.12)'); g.addColorStop(1, 'rgba(40,14,6,.42)'); c.fillStyle = g; c.fillRect(0, 0, S, S);
+    c.strokeStyle = 'rgba(45,18,10,.85)'; c.lineWidth = 7;
+    for (let i = 0; i <= n; i++) { c.beginPath(); c.moveTo(i * q, 0); c.lineTo(i * q, S); c.moveTo(0, i * q); c.lineTo(S, i * q); c.stroke(); }
+    for (let i = 0; i < 22; i++) { // vết nứt
+      let x = r() * S, y = r() * S; c.strokeStyle = 'rgba(40,16,8,.6)'; c.lineWidth = 2 + r() * 2; c.beginPath(); c.moveTo(x, y);
+      for (let k = 0; k < 5; k++) c.lineTo(x += (r() - 0.5) * 70, y += (r() - 0.5) * 70); c.stroke();
+    }
+  });
+  const height = paint(S / 2, S / 2, c => {
+    c.scale(0.5, 0.5);
+    c.fillStyle = '#b4b4b4'; c.fillRect(0, 0, S, S); overlay(c, GRIT, S, S, 2, 0.5); overlay(c, SOFT, S, S, 3, 0.4);
+    c.globalAlpha = 0.4; motif(c, '#4a4a4a'); c.globalAlpha = 1;
+    for (const [w, k] of [[20, '#8a8a8a'], [9, '#141414']] as const) { c.strokeStyle = k; c.lineWidth = w; for (let i = 0; i <= n; i++) { c.beginPath(); c.moveTo(i * q, 0); c.lineTo(i * q, S); c.moveTo(0, i * q); c.lineTo(S, i * q); c.stroke(); } }
+  });
+  return { color, height };
+}
+
+export const stone = (base: string, courses = 4) => paint(512, 512, (c, w, h) => {
+  c.fillStyle = base; c.fillRect(0, 0, w, h); overlay(c, SOFT, w, h, 2, 0.6); overlay(c, GRIT, w, h, 1, 0.5);
+  const r = rng(13), ch = h / courses;
+  for (let i = 0; i < courses; i++) {
+    let x = -r() * 120;
+    while (x < w) { const l = 110 + r() * 90; c.strokeStyle = 'rgba(30,18,10,.6)'; c.lineWidth = 5; c.strokeRect(x, i * ch, l, ch); c.strokeStyle = 'rgba(255,240,210,.2)'; c.lineWidth = 2; c.strokeRect(x + 5, i * ch + 5, l - 10, ch - 10); x += l; }
+  }
+});
+
+/** ngói vảy cá */
+export const tiles = () => {
+  const draw = (bump: boolean) => paint(512, 512, (c, w) => {
+    c.fillStyle = bump ? '#222' : '#5a2114'; c.fillRect(0, 0, w, w);
+    const r = rng(17), k = 8, s = w / k;
+    for (let j = -1; j <= k; j++) for (let i = -1; i <= k; i++) {
+      const x = i * s + (j & 1 ? s / 2 : 0) + s / 2, y = j * s, g = c.createLinearGradient(0, y, 0, y + s * 1.25);
+      const l = 28 + ((i * 7 + j * 13 + 80) % 5) * 2.4 + r() * 3;
+      g.addColorStop(0, bump ? '#333' : `hsl(12 52% ${l - 12}%)`); g.addColorStop(1, bump ? '#eee' : `hsl(14 56% ${l + 6}%)`);
+      c.fillStyle = g; c.strokeStyle = bump ? '#000' : 'rgba(35,10,4,.8)'; c.lineWidth = 4;
+      c.beginPath(); c.moveTo(x - s / 2, y); c.lineTo(x - s / 2, y + s * 0.7); c.quadraticCurveTo(x - s * 0.4, y + s * 1.05, x, y + s * 1.25); c.quadraticCurveTo(x + s * 0.4, y + s * 1.05, x + s / 2, y + s * 0.7); c.lineTo(x + s / 2, y); c.fill(); c.stroke();
+    }
+    if (!bump) overlay(c, SOFT, w, w, 2, 0.45);
+  });
+  return { color: draw(false), bump: draw(true) };
+};
+
+export const wood = (base: string) => paint(256, 512, (c, w, h) => {
+  c.fillStyle = base; c.fillRect(0, 0, w, h); overlay(c, SOFT, w, h, 1.4, 0.5);
+  const r = rng(23);
+  for (let i = 0; i < 90; i++) { c.strokeStyle = `rgba(${r() > 0.6 ? '255,190,140' : '20,4,2'},.13)`; c.lineWidth = 1 + r() * 2; const x = r() * w; c.beginPath(); c.moveTo(x, 0); c.bezierCurveTo(x + 8, h * 0.3, x - 8, h * 0.7, x + 3, h); c.stroke(); }
+});
+
+/** cửa bức bàn: song gỗ phía trên, ván chạm phía dưới */
+export const door = () => paint(512, 768, (c, w, h) => {
+  c.fillStyle = '#3a130b'; c.fillRect(0, 0, w, h);
+  const g = c.createRadialGradient(w / 2, h * 0.35, 20, w / 2, h * 0.35, 330); g.addColorStop(0, '#ffb95a'); g.addColorStop(1, '#7a3411');
+  for (let p = 0; p < 4; p++) {
+    const x = p * (w / 4) + 10, pw = w / 4 - 20;
+    c.fillStyle = g; c.fillRect(x, 24, pw, 400);
+    c.strokeStyle = '#421408'; c.lineWidth = 7;
+    for (let i = 1; i < 5; i++) { c.beginPath(); c.moveTo(x + (pw * i) / 5, 24); c.lineTo(x + (pw * i) / 5, 424); c.stroke(); }
+    for (let i = 1; i < 9; i++) { c.beginPath(); c.moveTo(x, 24 + i * 45); c.lineTo(x + pw, 24 + i * 45); c.stroke(); }
+    c.fillStyle = '#6d2415'; c.fillRect(x, 446, pw, 300); c.strokeStyle = '#c08a38'; c.lineWidth = 4; c.strokeRect(x + 9, 458, pw - 18, 276);
+    c.beginPath(); c.arc(x + pw / 2, 596, 28, 0, 7); c.moveTo(x + pw / 2, 500); c.lineTo(x + pw / 2 + 36, 596); c.lineTo(x + pw / 2, 692); c.lineTo(x + pw / 2 - 36, 596); c.closePath(); c.stroke();
+  }
+});
+
+export const plaque = () => paint(1024, 256, (c, w, h) => {
+  c.fillStyle = '#8e1812'; c.fillRect(0, 0, w, h); overlay(c, SOFT, w, h, 2, 0.4);
+  c.strokeStyle = '#e9b93e'; c.lineWidth = 16; c.strokeRect(14, 14, w - 28, h - 28); c.lineWidth = 4; c.strokeRect(34, 34, w - 68, h - 68);
+  c.fillStyle = '#f5c84a'; c.font = '118px Bungee, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.shadowColor = '#3a0805'; c.shadowOffsetY = 6; c.fillText('VÕ ĐÀI VIỆT', w / 2, h / 2 + 8);
+});
+
+export const flag = () => paint(256, 256, c => {
+  ['#2a7348', '#e9b52a', '#24569e', '#f0e7d2', '#c42d25'].forEach((col, i) => { c.fillStyle = col; c.fillRect(i * 26, i * 26, 256 - i * 52, 256 - i * 52); });
+  overlay(c, SOFT, 256, 256, 1, 0.3);
+});
+
+export const earth = () => paint(1024, 1024, (c, w, h) => {
+  c.fillStyle = '#b08a5e'; c.fillRect(0, 0, w, h); overlay(c, SOFT, w, h, 4, 0.55); overlay(c, GRIT, w, h, 2, 0.5);
+  const r = rng(31);
+  for (let i = 0; i < 1500; i++) { c.fillStyle = r() > 0.5 ? 'rgba(80,55,30,.3)' : 'rgba(240,215,170,.25)'; c.beginPath(); c.ellipse(r() * w, r() * h, 1 + r() * 4, 1 + r() * 3, r() * 3, 0, 7); c.fill(); }
+  for (let i = 0; i < 260; i++) { const x = r() * w, y = r() * h; c.strokeStyle = `hsla(${70 + r() * 30} 40% ${26 + r() * 14}% / .55)`; c.lineWidth = 2; for (let k = 0; k < 6; k++) { c.beginPath(); c.moveTo(x, y); c.lineTo(x + (r() - 0.5) * 26, y + (r() - 0.5) * 26); c.stroke(); } }
+});
+
+/** cụm lá có nền trong suốt */
+export const leaves = () => paint(256, 256, c => {
+  const r = rng(37);
+  for (let i = 0; i < 46; i++) {
+    c.save(); const a = r() * 7, d = Math.sqrt(r()) * 92; c.translate(128 + Math.cos(a) * d, 128 + Math.sin(a) * d); c.rotate(r() * 7);
+    c.fillStyle = `hsl(${76 + r() * 34} ${38 + r() * 16}% ${24 + r() * 20}%)`; c.beginPath(); c.moveTo(-26, 0); c.quadraticCurveTo(0, -15, 28, 0); c.quadraticCurveTo(0, 15, -26, 0); c.fill();
+    c.strokeStyle = 'rgba(230,240,170,.3)'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(-22, 0); c.lineTo(22, 0); c.stroke(); c.restore();
+  }
+});
+
+/** tia chớp khi trúng đòn */
+export const star = () => paint(256, 256, c => {
+  c.translate(128, 128); const r = rng(5);
+  for (let i = 0; i < 18; i++) {
+    c.save(); c.rotate((i / 18) * Math.PI * 2 + r() * 0.2); const l = i % 3 ? 55 + r() * 30 : 122, w = 3 + r() * 7;
+    const g = c.createLinearGradient(0, 0, l, 0); g.addColorStop(0, '#fff'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.beginPath(); c.moveTo(0, -w); c.lineTo(l, 0); c.lineTo(0, w); c.fill(); c.restore();
+  }
+  const g = c.createRadialGradient(0, 0, 0, 0, 0, 62); g.addColorStop(0, '#fff'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(-64, -64, 128, 128);
+});
+export const puff = () => paint(128, 128, c => {
+  const r = rng(8);
+  for (let i = 0; i < 16; i++) { const x = 64 + (r() - 0.5) * 56, y = 64 + (r() - 0.5) * 56, s = 14 + r() * 18, g = c.createRadialGradient(x, y, 0, x, y, s); g.addColorStop(0, 'rgba(255,255,255,.3)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 128, 128); }
+});
+
+/** áo thun đường phố: cổ tròn, chữ PHỐ lớn trước ngực và sau lưng */
+export function tee(base: string, ink: string, skin: string, shade: HTMLCanvasElement) {
+  return paint(1024, 1024, (c, w, h) => {
+    c.fillStyle = base; c.fillRect(0, 0, w, h);
+    c.globalCompositeOperation = 'multiply'; c.drawImage(shade, 0, 0, w, h); c.globalCompositeOperation = 'source-over';
+    c.fillStyle = skin; c.beginPath(); c.ellipse(512, 0, 150, 120, 0, 0, 7); c.fill();
+    c.strokeStyle = 'rgba(0,0,0,.55)'; c.lineWidth = 26; c.stroke(); c.strokeStyle = ink; c.lineWidth = 5; c.stroke();
+    const print = (x: number) => {
+      c.save(); c.translate(x, 430); c.rotate(-0.07); c.textAlign = 'center'; c.fillStyle = ink; c.font = '128px Bungee, sans-serif'; c.scale(0.8, 1.25); c.fillText('PHỐ', 0, 40);
+      c.restore(); c.fillStyle = '#e23b2a'; c.fillRect(x - 100, 500, 200, 13); c.fillStyle = ink; c.font = '700 30px "Be Vietnam Pro", sans-serif'; c.textAlign = 'center'; c.fillText('KHÔNG NGÁN AI', x, 556);
+    };
+    print(512); print(0); print(w);
+    overlay(c, GRIT, w, h, 1.5, 0.16);
+  });
+}
+
+/** quần jean bạc màu, rách gối */
+export const jeans = (base: string, skin: string) => paint(512, 1024, (c, w, h) => {
+  c.fillStyle = base; c.fillRect(0, 0, w, h); overlay(c, SOFT, w, h, 2, 0.45); overlay(c, GRIT, w, h, 1, 0.5);
+  const fade = c.createRadialGradient(256, 330, 10, 256, 330, 260); fade.addColorStop(0, 'rgba(215,228,245,.5)'); fade.addColorStop(1, 'rgba(215,228,245,0)'); c.fillStyle = fade; c.fillRect(0, 0, w, h);
+  const r = rng(12);
+  for (const [y, k] of [[512, 1], [300, 0.6], [700, 0.45]]) {
+    c.save(); c.translate(256, y); c.fillStyle = skin; c.beginPath(); c.ellipse(0, 0, 74 * k, 30 * k, 0.1, 0, 7); c.fill();
+    c.strokeStyle = 'rgba(238,242,248,.95)'; c.lineWidth = 3;
+    for (let i = 0; i < 24 * k; i++) { const yy = (r() - 0.5) * 56 * k; c.beginPath(); c.moveTo(-82 * k, yy); c.quadraticCurveTo(0, yy + 8, 82 * k, yy + (r() - 0.5) * 8); c.stroke(); }
+    c.restore();
+  }
+  c.strokeStyle = '#d39a4a'; c.lineWidth = 3; c.setLineDash([9, 6]); for (const x of [122, 134, 378, 390]) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, h); c.stroke(); }
+});
+
+/** thân trần vạm vỡ, sau lưng có hình xăm kiểu bùa Thái (hoa văn tự vẽ) */
+export const torso = (skin: string) => paint(1024, 1024, (c, w, h) => {
+  c.fillStyle = skin; c.fillRect(0, 0, w, h); overlay(c, GRIT, w, h, 1.5, 0.1);
+  const Y = (y: number) => ((0.585 - y) / 0.755) * h;
+  const blob = (x: number, y: number, rx: number, ry: number, col: string, a: number) => { c.save(); c.translate(x, y); c.scale(rx, ry); const g = c.createRadialGradient(0, 0, 0, 0, 0, 1); g.addColorStop(0, col); g.addColorStop(1, 'rgba(0,0,0,0)'); c.globalAlpha = a; c.fillStyle = g; c.beginPath(); c.arc(0, 0, 1, 0, 7); c.fill(); c.restore(); };
+  const line = (pts: number[][], width: number, a: number) => { c.save(); c.filter = 'blur(5px)'; c.globalAlpha = a; c.strokeStyle = '#5a2412'; c.lineWidth = width; c.lineCap = 'round'; c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.stroke(); c.restore(); };
+  // ngực, rãnh giữa, sáu múi, xương quai xanh
+  for (const s of [-1, 1]) {
+    blob(512 + s * 88, Y(0.37), 88, 62, '#ffd9ae', 0.35); line([[512 + s * 14, Y(0.315)], [512 + s * 70, Y(0.298)], [512 + s * 150, Y(0.325)], [512 + s * 178, Y(0.37)]], 11, 0.6);
+    blob(512 + s * 98, Y(0.338), 13, 11, '#6d2c1a', 0.95); line([[512 + s * 24, Y(0.475)], [512 + s * 140, Y(0.49)]], 9, 0.45);
+    for (const y of [0.265, 0.21, 0.155]) blob(512 + s * 40, Y(y), 38, 30, '#ffd9ae', 0.3);
+    line([[512 + s * 88, Y(0.29)], [512 + s * 84, Y(0.17)], [512 + s * 52, Y(0.06)]], 9, 0.45);
+    for (const i of [0, 1, 2]) line([[512 + s * (168 - i * 12), Y(0.27 - i * 0.035)], [512 + s * (128 - i * 10), Y(0.25 - i * 0.035)]], 7, 0.35);
+  }
+  line([[512, Y(0.42)], [512, Y(0.08)]], 10, 0.55); for (const y of [0.24, 0.185, 0.13]) line([[448, Y(y)], [576, Y(y)]], 7, 0.45); blob(512, Y(0.105), 9, 11, '#4a1c10', 0.9);
+  // lưng: tháp nhiều tầng, vòng tròn và các hàng chữ cách điệu
+  for (const X of [0, w]) {
+    line([[X, Y(0.46)], [X, Y(0.1)]], 12, 0.4);
+    c.strokeStyle = c.fillStyle = 'rgba(24,34,52,.82)'; c.lineWidth = 4;
+    for (const [k, y] of [[-2, 0.36], [-1, 0.39], [0, 0.42], [1, 0.39], [2, 0.36]]) { const x = X + k * 40; for (let i = 0; i < 5; i++) { const r = 17 - i * 3; c.beginPath(); c.ellipse(x, Y(y) - i * 12, r, 7, 0, 0, 7); c.stroke(); } c.beginPath(); c.moveTo(x, Y(y) - 58); c.lineTo(x, Y(y) - 82); c.stroke(); }
+    for (let r = 0; r < 4; r++) for (let i = -5; i <= 5; i++) { const x = X + i * 18, y = Y(0.32) + r * 24; c.beginPath(); c.arc(x, y, 5, (i * 7 + r) % 6, ((i * 7 + r) % 6) + 4.4); c.lineTo(x + 6, y + 8); c.stroke(); }
+    for (const r of [44, 34, 14]) { c.beginPath(); c.arc(X, Y(0.2), r, 0, 7); c.stroke(); } for (let i = 0; i < 8; i++) { const a = i * 0.785; c.beginPath(); c.moveTo(X + Math.cos(a) * 14, Y(0.2) + Math.sin(a) * 14); c.lineTo(X + Math.cos(a) * 44, Y(0.2) + Math.sin(a) * 44); c.stroke(); }
+  }
+});
+
+/** cạp quần đấu bằng sa tanh, chữ MUAY THAI phía trước */
+export const waistband = (base: string, trim: string) => paint(1024, 256, (c, w, h) => {
+  c.fillStyle = base; c.fillRect(0, 0, w, h); c.fillStyle = trim; c.fillRect(0, 0, w, 112);
+  c.fillStyle = base; c.font = '58px Bungee, sans-serif'; c.textAlign = 'center'; for (const x of [0, 512, w]) c.fillText('MUAY THAI', x, 78);
+  c.strokeStyle = 'rgba(0,0,0,.25)'; c.lineWidth = 3; for (const y of [8, 104]) { c.beginPath(); c.moveTo(0, y); c.lineTo(w, y); c.stroke(); }
+});
+/** ống quần đấu: sọc viền và ngọn lửa bên hông */
+export const trunks = (base: string, trim: string) => paint(1024, 512, (c, w, h) => {
+  c.fillStyle = base; c.fillRect(0, 0, w, h); c.fillStyle = trim; c.fillRect(0, h - 44, w, 26);
+  for (const X of [256, 768]) for (const [k, a] of [[1, 1], [0.6, 0]]) { c.fillStyle = a ? trim : base; c.beginPath(); c.moveTo(X - 70 * k, h - 44); c.quadraticCurveTo(X - 80 * k, h - 190 * k, X - 20 * k, h - 330 * k); c.quadraticCurveTo(X - 26 * k, h - 220 * k, X + 14 * k, h - 230 * k); c.quadraticCurveTo(X + 20 * k, h - 300 * k, X + 46 * k, h - 340 * k); c.quadraticCurveTo(X + 90 * k, h - 180 * k, X + 70 * k, h - 44); c.fill(); }
+});
+
+/** cánh tay xăm kín: vảy, sóng và hoa */
+export const tattoo = (skin: string) => paint(512, 512, (c, w, h) => {
+  c.fillStyle = skin; c.fillRect(0, 0, w, h);
+  c.globalAlpha = 0.72; c.strokeStyle = '#1f3040'; c.fillStyle = '#1f3040'; c.lineWidth = 5;
+  for (let y = 40; y < 330; y += 26) for (let x = (y / 26) & 1 ? 0 : 18; x < w; x += 36) { c.beginPath(); c.arc(x, y, 18, 0, Math.PI); c.stroke(); }
+  for (const y of [350, 372]) { c.beginPath(); for (let x = 0; x <= w; x += 8) c.lineTo(x, y + Math.sin(x / 20) * 8); c.stroke(); }
+  for (const [x, y] of [[130, 150], [330, 240], [450, 100], [250, 60]]) {
+    c.fillStyle = '#a5362c'; for (let i = 0; i < 6; i++) { c.beginPath(); c.ellipse(x + Math.cos(i * 1.047) * 24, y + Math.sin(i * 1.047) * 24, 21, 13, i * 1.047, 0, 7); c.fill(); }
+    c.fillStyle = '#e0b04a'; c.beginPath(); c.arc(x, y, 11, 0, 7); c.fill();
+  }
+});

@@ -1,0 +1,209 @@
+/** Máy đối thủ: chỉ "bấm phím" như người chơi, có độ trễ phản xạ, không gian lận chỉ số. */
+import { CHARS } from './chars';
+import { MOVES, total } from './moves';
+import { NO_INPUT, RING, SQUAD, type Input, type Sim } from './sim';
+
+type Rel = Partial<{ f: boolean; b: boolean; u: boolean; d: boolean; p: boolean; k: boolean; g: boolean }>;
+export type Level = 0 | 1 | 2;
+
+const LEVELS = [
+  { react: 19, guard: 0.35, read: 0.45, punish: 0.2, escape: 0.1, idle: 34, combo: 0.3 },
+  { react: 14, guard: 0.65, read: 0.7, punish: 0.6, escape: 0.3, idle: 16, combo: 0.75 },
+  { react: 10, guard: 0.88, read: 0.88, punish: 0.95, escape: 0.45, idle: 6, combo: 1 },
+];
+
+export class AI {
+  private q: Rel[] = [];
+  private seen = -1;
+  private s: number;
+  private cfg;
+
+  constructor(private sim: Sim, private id: 0 | 1, level: Level, seed = 1) {
+    this.cfg = LEVELS[level];
+    this.s = seed >>> 0 || 1;
+  }
+
+  private rnd() { // xorshift, để trận đấu tái lập được
+    this.s ^= this.s << 13; this.s >>>= 0;
+    this.s ^= this.s >>> 17;
+    this.s ^= this.s << 5; this.s >>>= 0;
+    return this.s / 4294967296;
+  }
+
+  private hold(r: Rel, n: number) { for (let i = 0; i < n; i++) this.q.push(r); }
+  private press(r: Rel) { this.q.push(r, {}); }
+  private tap2(r: Rel) { this.q.push(r, {}, {}, r, {}); }
+  private combo(end: 'p' | 'k') {
+    if (CHARS[this.sim.f[this.id].char].pole) { // chuỗi binh khí chậm hơn, chỉ có P P P
+      this.press({ p: true }); this.hold({}, 14); this.press({ p: true }); this.hold({}, 18); this.press({ p: true });
+      return;
+    }
+    this.press({ p: true }); this.hold({}, 8);
+    this.press({ p: true }); this.hold({}, 14);
+    this.press(end === 'p' ? { p: true } : { k: true });
+  }
+
+  next(): Input {
+    this.think();
+    const r = this.q.shift() ?? {};
+    const left = this.sim.onLeft(this.id);
+    return {
+      ...NO_INPUT, u: !!r.u, d: !!r.d, p: !!r.p, k: !!r.k, g: !!r.g,
+      r: !!(left ? r.f : r.b), l: !!(left ? r.b : r.f),
+    };
+  }
+
+  private think() {
+    const { sim, cfg } = this, me = sim.f[this.id], op = sim.f[1 - this.id];
+    if (sim.phase !== 'fight' || sim.hitstop > 0) return;
+    const dist = sim.dist(), free = sim.isNeutral(me);
+
+    if (sim.bike) {
+      // bị xe lao tới: đợi xe gần rồi bước ngang
+      if (sim.bike.phase === 'charge' && sim.bike.owner !== this.id && !sim.bike.hit) {
+        const mark = sim.frame - sim.bike.t, left = sim.bike.target - sim.bike.s;
+        if (left > 0) {
+          if (this.seen !== mark && left < 5.4 && free) { this.seen = mark; this.q = this.rnd() < cfg.guard * 0.8 ? [{ u: true }] : []; }
+          return;
+        }
+      } else if (op.state !== 'dismount') { this.q = []; return; }
+    }
+
+    if (sim.squad && sim.squad.phase !== 'leave') {
+      // vòng điện vừa chốt: rời khỏi đó
+      const q = sim.squad;
+      if (q.phase === 'charge' && q.owner !== this.id && q.t >= SQUAD.lock) {
+        const mark = sim.frame - q.t;
+        if (this.seen !== mark && free) { this.seen = mark; this.q = this.rnd() < cfg.guard * 0.8 ? [{ u: true }] : []; }
+        return;
+      }
+      if (sim.cutscene || q.owner === this.id) { this.q = []; return; }
+      if (free && !this.q.length) this.hold({}, 4);
+      return;
+    }
+
+    if (me.state === 'thrown') {
+      if (op.t === 5 && this.rnd() < cfg.escape * 2) this.q = [this.rnd() < 0.5 ? { p: true, g: true } : { f: true, p: true, g: true }];
+      return;
+    }
+    if (me.state === 'air' || me.state === 'down') { this.q = this.rnd() < 0.05 ? [{ g: true }] : []; return; }
+
+    // thấy đối thủ ra đòn
+    if (op.state === 'attack') {
+      const m = MOVES[op.move!], start = sim.frame - op.t;
+      const canSee = free || me.state === 'block';
+      if (canSee && op.t >= Math.min(cfg.react, me.state === 'block' ? 4 : 99) && op.t < m.startup + m.active
+        && this.seen !== start && dist < m.reach + m.advance + 0.5) {
+        this.seen = start;
+        const left = m.startup + m.active - op.t + 4;
+        if (m.throwDir) { if (this.rnd() < cfg.read) { this.q = []; this.hold({ d: true }, left); return; } }
+        else if (this.rnd() < cfg.guard) {
+          this.q = [];
+          const right = this.rnd() < cfg.read;
+          this.hold({ g: true, d: (m.height === 'low') === right }, left);
+          return;
+        }
+      }
+      // trừng phạt đòn hụt / bị đỡ
+      const rem = total(m) - op.t;
+      if (free && op.t >= m.startup + m.active && dist < 1.45 && rem >= 11 && !this.q.some(i => i.p || i.k)) {
+        if (this.rnd() < cfg.punish * 0.4) {
+          this.q = [];
+          if (rem >= 17 && this.rnd() < 0.6) this.press({ d: true, f: true, p: true });
+          else this.combo('k');
+          return;
+        }
+      }
+    }
+
+    // đòn dài bị hụt hoặc bị đỡ: lao vào trong lúc đối thủ thu đòn
+    if (free && op.state === 'attack' && op.t >= MOVES[op.move!].startup + MOVES[op.move!].active && dist >= 1.45 && dist < 2.4
+      && total(MOVES[op.move!]) - op.t > 12 && !this.q.some(i => i.f) && this.rnd() < cfg.punish * 0.4) { this.q = []; this.tap2({ f: true }); return; }
+
+    if (!free || this.q.length) return;
+
+    if (CHARS[me.char].set.X === 'climb') {
+      if (me.rides > 0 && dist > 1 && dist < 2.1 && this.sim.isNeutral(op) && !op.low && this.rnd() < 0.05) return this.press({ p: true, k: true, g: true });
+    } else if (CHARS[me.char].set.X && me.rides > 0 && op.state !== 'air' && (op.state === 'down' ? op.t < 12 && this.rnd() < 0.2 : dist > 2.6 && this.rnd() < 0.12)) {
+      this.press({ p: true, k: true, g: true });
+      return;
+    }
+
+    if (op.state === 'air') {
+      if (this.rnd() > cfg.combo || op.juggle > 2) return this.hold({}, 8);
+      if (dist > 1.25) return this.hold({ f: true }, 4);
+      return this.combo('k');
+    }
+    if (op.state === 'down') {
+      if (op.t < 10 && dist < 1.9 && this.rnd() < cfg.punish * 0.6) return this.press({ d: true, p: true });
+      return this.hold(dist < 1.6 ? { b: true } : {}, 10);
+    }
+    if (op.state === 'getup') return this.hold(this.rnd() < 0.5 ? { g: true } : {}, 8);
+
+    // lưng sát mép: đừng lùi, bước ngang ra
+    const edge = RING - Math.max(Math.abs(me.x), Math.abs(me.z));
+    if (edge < 0.9 && this.rnd() < 0.4) { this.rnd() < 0.5 ? this.press({ u: true }) : this.tap2({ d: true }); return this.hold({}, 12); }
+
+    const r = this.rnd();
+    if (CHARS[op.char].palm && !CHARS[me.char].palm && (op.state === 'guard' || op.state === 'block') && dist < 2.6 && this.rnd() < cfg.read) {
+      // thế thủ có điện: đừng đánh vào, áp sát mà vật
+      if (dist < 1.15 && !op.low) return this.press(r < 0.5 ? { p: true, g: true } : { b: true, p: true, g: true });
+      return dist > 1.6 ? this.tap2({ f: true }) : this.hold(dist > 1.1 ? { f: true } : {}, 6);
+    }
+    if (CHARS[me.char].pole && dist < 2.6) {
+      // giữ khoảng cách bằng cán dài; bị áp sát thì đạp ra hoặc lùi
+      if (dist > 1.4) {
+        if (r < 0.24) this.combo('p');
+        else if (r < 0.38) this.press({ f: true, p: true });
+        else if (r < 0.49) this.press({ d: true, p: true });
+        else if (r < 0.56) this.press({ b: true, k: true });
+        else if (r < 0.61) this.press({ d: true, k: true });
+        else if (r < 0.65) this.press({ p: true, k: true });
+        else if (r < 0.75) this.hold({ b: true }, 12);
+        else if (r < 0.8) this.press({ u: true });
+        else this.hold({ g: r > 0.9 }, cfg.idle + 4);
+        return this.hold({}, Math.round(cfg.idle * this.rnd()));
+      }
+      if (r < 0.3) { this.press({ k: true }); return this.hold({}, 6); }
+      if (r < 0.48 && edge > 1.2) return this.tap2({ b: true });
+    }
+    if (CHARS[me.char].palm && dist > 1.35 && dist < 2.4) {
+      // tầm xa của chưởng: đẩy khí chặn đường, vừa tầm thì quăng đai
+      if (dist < 1.95 && r < 0.09) { this.press({ p: true, k: true }); return; }
+      if (dist > 1.5 && r < 0.26) { this.press({ f: true, p: true }); return this.hold({}, cfg.idle); }
+    }
+    if (CHARS[op.char].pole && !CHARS[me.char].pole && dist > 1.3 && dist < 2.8) {
+      // gặp binh khí dài: đứng tầm xa là thiệt, phải lao vào hoặc bước ngang
+      if (r < 0.42) this.tap2({ f: true });
+      else if (r < 0.62) { this.press({ u: true }); this.hold({}, 12); this.tap2({ f: true }); }
+      else if (r < 0.8) { this.hold({ g: true }, 14); this.tap2({ f: true }); }
+      else if (r < 0.9 || CHARS[me.char].palm) this.press({ f: true, k: true });
+      else this.press({ p: true, k: true });
+      return;
+    }
+    if (dist > 2.3) {
+      if (r < 0.45) this.tap2({ f: true }); else if (r < 0.85) this.hold({ f: true }, 14); else this.hold({}, cfg.idle);
+    } else if (dist > 1.35) {
+      if (r < 0.2) this.press({ f: true, k: true });
+      else if (r < 0.23) this.press({ u: true, k: true });
+      else if (r < 0.27) this.press({ p: true, k: true });
+      else if (r < 0.36) this.press({ f: true, p: true });
+      else if (r < 0.6) this.hold({ f: true }, 10);
+      else if (r < 0.7) this.press({ u: true });
+      else this.hold({ g: r > 0.8 }, cfg.idle + 6);
+    } else {
+      const turtling = op.state === 'guard' || op.state === 'block';
+      if (r < (turtling && !op.low ? 0.45 : 0.14)) this.press(this.rnd() < 0.5 ? { p: true, g: true } : { b: true, p: true, g: true });
+      else if (r < 0.5) this.combo(this.rnd() < 0.5 ? 'p' : 'k');
+      else if (r < 0.62) this.press({ f: true, p: true });
+      else if (r < 0.69) this.press({ d: true, p: true });
+      else if (r < 0.74) this.press({ d: true, k: true });
+      else if (r < 0.79) this.press({ d: true, f: true, p: true });
+      else if (r < 0.83) this.press({ b: true, k: true });
+      else if (r < 0.87) this.press({ k: true });
+      else if (r < 0.92) this.tap2({ b: true });
+      else this.hold({ g: true }, 16);
+    }
+    this.hold({}, Math.round(cfg.idle * this.rnd()));
+  }
+}

@@ -1,0 +1,498 @@
+/** Dựng cảnh, camera bám hai võ sĩ, tia lửa và bụi. Chỉ đọc trạng thái trận đấu, không sửa. */
+import * as THREE from 'three';
+import { CHOKE, CLIMB, CLINCH, SCISSOR, SQUAD, ZAP, type Sim } from '../sim/sim';
+import type { CharId } from '../sim/chars';
+import { Rig, type Look } from './rig';
+import { Stage } from './stage';
+import { MOVES, type MoveId } from '../sim/moves';
+import { Post } from './post';
+import { BikeModel } from './bike';
+import { Bolts } from './bolts';
+import { Belt } from './belt';
+import { disciple } from './poses';
+import { puff, star, tex } from './textures';
+
+/** mỗi võ sĩ hai bộ màu; bộ thứ hai dùng khi hai bên chọn trùng người */
+const LOOKS: Record<CharId, [Look, Look]> = {
+  lam: [
+    { suit: '#2f6fc0', trim: '#f1ece0', belt: '#e8b322', badge: '#f0c030', skin: '#cf9064', hair: '#1a1412', bun: false },
+    { suit: '#e4e0d6', trim: '#2b4f86', belt: '#2b2a2c', badge: '#f0c030', skin: '#cf9064', hair: '#1a1412', bun: false },
+  ],
+  som: [
+    { suit: '#b52a24', trim: '#f0c030', belt: '#b52a24', badge: '#f0c030', skin: '#cc9062', hair: '#120d0b', bun: false, muay: { shorts: '#c01f2a', trim: '#f0b92e', wrap: '#efe8da' } },
+    { suit: '#1d3f8f', trim: '#e8e8ee', belt: '#1d3f8f', badge: '#f0c030', skin: '#cc9062', hair: '#120d0b', bun: false, muay: { shorts: '#1d3f9f', trim: '#e9e9f0', wrap: '#c9372c' } },
+  ],
+  tu: [
+    { suit: '#222226', trim: '#f1ece0', belt: '#b3271d', badge: '#f0c030', skin: '#d39a70', hair: '#1c1512', bun: false, street: { tee: '#2b2b31', ink: '#f2ede2', jeans: '#4c6f9e', top: '#e2b04c' } },
+    { suit: '#dddddd', trim: '#222222', belt: '#b3271d', badge: '#f0c030', skin: '#d39a70', hair: '#1c1512', bun: false, street: { tee: '#e9e4d8', ink: '#25211f', jeans: '#33353c', top: '#c8402e' } },
+  ],
+  bay: [
+    { suit: '#d99a1c', trim: '#2a1a14', belt: '#b01c1c', badge: '#f4ead0', skin: '#c98f66', hair: '#e6e2da', bun: false, elder: true, back: ['NAM HUỲNH', 'ĐẠO'] },
+    { suit: '#26242a', trim: '#e0a52c', belt: '#e0a52c', badge: '#f0c030', skin: '#c98f66', hair: '#e6e2da', bun: false, elder: true, back: ['NAM HUỲNH', 'ĐẠO'] },
+  ],
+};
+
+/** hai đồ đệ của Thầy Bảy */
+const PUPILS: [Look, Look] = [
+  { suit: '#e7b23c', trim: '#7a1515', belt: '#2a1a14', badge: '#f4ead0', skin: '#d6a078', hair: '#17110e', bun: false, palm: true, back: ['ĐỒ ĐỆ', 'MỘT'] },
+  { suit: '#e7b23c', trim: '#7a1515', belt: '#2a1a14', badge: '#f4ead0', skin: '#e2ad86', hair: '#20140e', bun: true, palm: true, back: ['ĐỒ ĐỆ', 'HAI'] },
+];
+
+export type Quality = 0 | 1 | 2;
+/** chi vẽ vệt trong lúc đòn đang vung */
+const LIMB: Record<MoveId, 'lh' | 'rh' | 'lf' | 'rf' | 'wp'> = {
+  jab: 'lh', cross: 'rh', finishP: 'lh', finishK: 'rf', elbow: 'rh', lowP: 'lh', upper: 'rh', highK: 'rf', sideK: 'lf', spinK: 'rf',
+  sweep: 'rf', flyK: 'lf', groundP: 'rh', throwF: 'rh', throwB: 'rh', scissor: 'lf',
+  thrust: 'wp', slash: 'wp', chop: 'wp', lunge: 'wp', poke: 'wp', poleUp: 'wp', poleSpin: 'wp', poleSweep: 'wp', rush: 'wp', ride: 'wp', stomp: 'rf',
+  palm: 'lh', palm2: 'rh', twinPalm: 'rh', qi: 'rh', zap: 'rh', choke: 'rh', roundK: 'rf', lowK: 'rf', teep: 'lf', backElbow: 'rh', clinch: 'rh', climb: 'rh',
+};
+
+/** vệt sáng theo tay chân */
+class Trail {
+  private static N = 14;
+  private pts: { a: THREE.Vector3; b: THREE.Vector3; k: number }[] = [];
+  private pos = new THREE.BufferAttribute(new Float32Array(Trail.N * 6), 3);
+  private col = new THREE.BufferAttribute(new Float32Array(Trail.N * 6), 3);
+  readonly mesh: THREE.Mesh;
+  constructor() {
+    const g = new THREE.BufferGeometry(), idx: number[] = [];
+    for (let i = 0; i < Trail.N - 1; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+    g.setAttribute('position', this.pos); g.setAttribute('color', this.col); g.setIndex(idx);
+    this.mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+    this.mesh.frustumCulled = false;
+  }
+  push(a: THREE.Vector3, b: THREE.Vector3, on: boolean, dt: number) {
+    for (const p of this.pts) p.k -= dt * 6.5;
+    if (on) this.pts.unshift({ a: a.clone(), b: b.clone().lerp(a, 0.35), k: 1 });
+    this.pts = this.pts.filter(p => p.k > 0).slice(0, Trail.N);
+    this.mesh.visible = this.pts.length > 1;
+    if (!this.mesh.visible) return;
+    for (let i = 0; i < Trail.N; i++) {
+      const p = this.pts[Math.min(i, this.pts.length - 1)], k = i < this.pts.length ? p.k * p.k * 0.85 : 0;
+      this.pos.setXYZ(i * 2, p.a.x, p.a.y, p.a.z); this.pos.setXYZ(i * 2 + 1, p.b.x, p.b.y, p.b.z);
+      this.col.setXYZ(i * 2, k, k * 0.82, k * 0.55); this.col.setXYZ(i * 2 + 1, 0, 0, 0);
+    }
+    this.pos.needsUpdate = this.col.needsUpdate = true;
+  }
+}
+
+interface Bit { mesh: THREE.Mesh; vx: number; vy: number; vz: number; life: number; max: number; size: number; grav: number }
+
+export class View {
+  private renderer: THREE.WebGLRenderer;
+  private scene = new THREE.Scene();
+  private cam = new THREE.PerspectiveCamera(38, 1, 0.1, 260);
+  private stage: Stage;
+  private rigs: [Rig, Rig];
+  private bits: Bit[] = [];
+  private angle = 0;
+  private dist = 5;
+  private focus = new THREE.Vector3(0, 1, 0);
+  private shake = 0;
+  private flash = [0, 0];
+  private rings: { mesh: THREE.Mesh; life: number }[] = [];
+
+  private sprites: { s: THREE.Sprite; hot: boolean; life: number; max: number; size: number; vx: number; vz: number; vy: number }[] = [];
+  private bolts = new Bolts();
+  private glow = new THREE.PointLight(0x86b8ff, 0, 12, 1.4);
+  private belts = [new Belt(), new Belt()];
+  private pupils: [Rig, Rig] | null = null;
+  private boltT = 0;
+  private dark = 0;
+  private soot = [0, 0];
+  private trails = [new Trail(), new Trail()];
+  private post: Post | null = null;
+  quality: Quality = 2;
+
+  constructor(host: HTMLElement, quality: Quality) {
+    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.22;
+    host.append(this.renderer.domElement);
+    this.stage = new Stage(this.scene, this.renderer);
+    this.rigs = [this.rig('lam', 0), this.rig('som', 0)];
+
+    const shard = new THREE.TetrahedronGeometry(1, 0);
+    for (let i = 0; i < 90; i++) {
+      const mesh = new THREE.Mesh(shard, new THREE.MeshBasicMaterial({ transparent: true }));
+      mesh.visible = false; this.scene.add(mesh);
+      this.bits.push({ mesh, vx: 0, vy: 0, vz: 0, life: 0, max: 1, size: 1, grav: 0 });
+    }
+    for (let i = 0; i < 4; i++) {
+      const mesh = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 48), new THREE.MeshBasicMaterial({ transparent: true, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
+      mesh.visible = false; this.scene.add(mesh); this.rings.push({ mesh, life: 0 });
+    }
+    const flash = tex(star()), smoke = tex(puff());
+    for (let i = 0; i < 26; i++) {
+      const hot = i < 6, s = new THREE.Sprite(new THREE.SpriteMaterial({ map: hot ? flash : smoke, transparent: true, depthWrite: false, blending: hot ? THREE.AdditiveBlending : THREE.NormalBlending }));
+      s.visible = false; this.scene.add(s); this.sprites.push({ s, hot, life: 0, max: 1, size: 1, vx: 0, vz: 0, vy: 0 });
+    }
+    this.scene.add(this.bolts.mesh, this.glow, this.belts[0].mesh, this.belts[1].mesh);
+    this.trails.forEach(t => this.scene.add(t.mesh));
+    addEventListener('resize', () => this.resize());
+    this.setQuality(quality);
+  }
+
+  private bike: BikeModel | null = null;
+  private fresh = false;
+  private made = new Map<string, Rig>();
+  private rig(id: CharId, alt: 0 | 1) {
+    const key = id + alt;
+    let r = this.made.get(key);
+    if (!r) { r = new Rig(LOOKS[id][alt]); this.made.set(key, r); this.scene.add(r.root); this.fresh = true; }
+    return r;
+  }
+  setCharacters([a, b]: readonly [CharId, CharId]) {
+    this.rigs = [this.rig(a, 0), this.rig(b, a === b ? 1 : 0)];
+    for (const r of this.made.values()) r.root.visible = this.rigs.includes(r);
+    if (this.fresh) { // vẽ trước bộ xương một khung để lúc bị giật không khựng
+      this.fresh = false;
+      for (const r of this.rigs) r.shock(true, 0);
+      this.draw();
+      for (const r of this.rigs) r.shock(false, 0);
+    }
+    if (!this.bike && (a === 'tu' || b === 'tu')) { // dựng và vẽ trước một khung để lúc gọi xe không bị khựng
+      this.bike = new BikeModel(); this.scene.add(this.bike.root, this.bike.driver.root);
+      this.draw(); this.bike.visible = false;
+    }
+    if (!this.pupils && (a === 'bay' || b === 'bay')) {
+      this.pupils = [new Rig(PUPILS[0]), new Rig(PUPILS[1])]; this.scene.add(this.pupils[0].root, this.pupils[1].root);
+      this.draw(); for (const p of this.pupils) p.root.visible = false;
+    }
+  }
+
+  setQuality(q: Quality) {
+    this.quality = q;
+    this.post?.dispose();
+    this.post = q ? new Post(q === 2) : null;
+    this.stage.setShadow([1024, 2048, 2048][q]);
+    this.resize();
+    // vẽ trước một khung có đủ mọi hiệu ứng để lần trúng đòn đầu tiên không bị khựng
+    const fx = [...this.bits.map(b => b.mesh), ...this.rings.map(r => r.mesh), ...this.sprites.map(p => p.s), ...this.trails.map(t => t.mesh), ...this.belts.map(b => b.mesh), this.bolts.mesh], was = fx.map(o => o.visible);
+    fx.forEach(o => (o.visible = true)); this.draw(); fx.forEach((o, i) => (o.visible = was[i]));
+  }
+
+  private draw() {
+    if (this.post) this.post.render(this.renderer, this.scene, this.cam); else this.renderer.render(this.scene, this.cam);
+  }
+
+  private sprite(hot: boolean, x: number, y: number, z: number, size: number, life: number, color: number, vx = 0, vz = 0, vy = 0) {
+    const f = this.sprites.find(p => p.hot === hot && p.life <= 0);
+    if (!f) return;
+    Object.assign(f, { life, max: life, size, vx, vz, vy });
+    f.s.visible = true; f.s.position.set(x, y, z); f.s.material.rotation = Math.random() * 6; f.s.material.color.setHex(color);
+    if (hot) f.s.material.color.multiplyScalar(2.6);
+  }
+
+  private resize() {
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, [1, 1.35, 1.7][this.quality]));
+    const px = this.renderer.getPixelRatio(); this.post?.setSize(Math.floor(innerWidth * px), Math.floor(innerHeight * px));
+    this.renderer.setSize(innerWidth, innerHeight);
+    this.cam.aspect = innerWidth / innerHeight;
+    this.cam.updateProjectionMatrix();
+  }
+
+  private burst(n: number, x: number, y: number, z: number, color: number, speed: number, size: number, grav: number, up = 0) {
+    for (const b of this.bits) {
+      if (n <= 0) break;
+      if (b.life > 0) continue;
+      n--;
+      const a = Math.random() * Math.PI * 2, e = Math.random() * 2 - 1, r = Math.sqrt(1 - e * e), s = speed * (0.4 + Math.random() * 0.8);
+      b.vx = Math.cos(a) * r * s; b.vy = e * s * (up ? 0.3 : 1) + up; b.vz = Math.sin(a) * r * s;
+      b.life = b.max = 0.22 + Math.random() * 0.22; b.size = size * (0.5 + Math.random()); b.grav = grav;
+      b.mesh.position.set(x, y, z); b.mesh.visible = true;
+      (b.mesh.material as THREE.MeshBasicMaterial).color.setHex(color).multiplyScalar(1.8);
+    }
+  }
+
+  private pulse(x: number, y: number, z: number, color: number) {
+    const r = this.rings.find(r => r.life <= 0);
+    if (!r) return;
+    r.life = 1; r.mesh.visible = true; r.mesh.position.set(x, y, z);
+    (r.mesh.material as THREE.MeshBasicMaterial).color.setHex(color);
+  }
+
+  /** gọi sau mỗi bước logic */
+  handle(sim: Sim) {
+    for (const e of sim.events) {
+      if (e.type === 'hit') {
+        const p = e.power / 24;
+        this.burst(10 + Math.round(p * 10), e.x, e.y, e.z, e.counter ? 0xff7a2a : 0xffe08a, 3 + p * 2.5, 0.035 + p * 0.02, 6);
+        this.pulse(e.x, e.y, e.z, e.counter ? 0xff6a2a : 0xfff1c0);
+        this.shake = Math.max(this.shake, 0.025 + p * 0.045);
+        this.sprite(true, e.x, e.y, e.z, 0.55 + p * 0.5, 0.16, e.counter ? 0xff8a3a : 0xffe0a0);
+        this.flash[1 - e.who] = 1;
+        this.stage.cheer(Math.min(1, p * 0.5));
+      } else if (e.type === 'guard') {
+        this.burst(7, e.x, e.y, e.z, 0x9fd8ff, 2.4, 0.03, 4);
+        this.pulse(e.x, e.y, e.z, 0x86c5ff);
+        this.sprite(true, e.x, e.y, e.z, 0.5, 0.13, 0x8ac8ff);
+      } else if (e.type === 'land') {
+        this.burst(12, e.x, 0.08, e.z, 0xb58a62, 1.7, 0.02, 1.5, 0.5);
+        for (let i = 0; i < 10; i++) { const a = (i / 10) * 6.283; this.sprite(false, e.x + Math.cos(a) * 0.3, 0.14, e.z + Math.sin(a) * 0.3, 0.75, 0.7, 0xd9b78e, Math.cos(a) * 1.1, Math.sin(a) * 1.1); }
+        this.shake = Math.max(this.shake, 0.05);
+      } else if (e.type === 'super') {
+        this.pulse(e.x, e.y, e.z, 0xf2c12e); this.burst(24, e.x, e.y, e.z, 0xf2c12e, 4.5, 0.05, 3);
+        this.shake = Math.max(this.shake, 0.06); this.stage.cheer(1.2);
+      } else if (e.type === 'pound') {
+        this.flash[1 - e.who] = 0.8; this.pulse(e.x, e.y, e.z, 0xffe08a); this.burst(e.last ? 22 : 8, e.x, e.y, e.z, 0xffe08a, e.last ? 5 : 3.2, e.last ? 0.045 : 0.028, 6);
+        this.sprite(true, e.x, e.y, e.z, e.last ? 1.1 : 0.5, 0.14, 0xffe0a0); this.shake = Math.max(this.shake, e.last ? 0.09 : 0.035); this.stage.cheer(e.last ? 2 : 0.7);
+      } else if (e.type === 'choke') {
+        if (e.what === 'beat') { this.shake = Math.max(this.shake, 0.025); this.burst(4, e.x, e.y, e.z, 0xfff1c0, 1.6, 0.018, 3); }
+        else this.stage.cheer(1.4);
+      } else if (e.type === 'squad') {
+        if (e.what === 'enter') this.stage.cheer(2.4);
+        else if (e.what === 'lock') this.pulse(e.x, 0.9, e.z, 0x9fd0ff);
+      } else if (e.type === 'zap') {
+        const v = 1 - e.who;
+        if (e.what === 'beat') { this.shake = Math.max(this.shake, 0.022); this.burst(5, e.x, e.y + Math.random() * 0.5 - 0.25, e.z, 0x9fd0ff, 2.6, 0.022, 5); this.soot[v] = Math.min(1, this.soot[v] + 0.1); }
+        else if (e.what === 'jolt') { this.shake = Math.max(this.shake, 0.03); this.burst(9, e.x, e.y, e.z, 0x9fd0ff, 2.8, 0.024, 5); this.soot[v] = Math.max(this.soot[v], 0.35); }
+        else if (e.what === 'blast') { this.soot[v] = 1; this.pulse(e.x, e.y, e.z, 0x9fd0ff); this.burst(26, e.x, e.y, e.z, 0x9fd0ff, 5, 0.04, 5); this.sprite(true, e.x, e.y, e.z, 1.5, 0.22, 0x8abfff); this.shake = 0.1; this.stage.cheer(2); }
+      } else if (e.type === 'bike') {
+        if (e.what === 'go') { this.stage.cheer(2.4); for (let i = 0; i < 8; i++) this.sprite(false, e.x + Math.random() * 0.6 - 0.3, e.y + 0.15, e.z + Math.random() * 0.6 - 0.3, 0.9, 0.8, 0xcfc4b8); }
+        else if (e.what === 'jump') this.stage.cheer(2);
+        else if (e.what === 'land') { this.shake = Math.max(this.shake, 0.07); this.burst(16, e.x, 0.08, e.z, 0xffc070, 2.6, 0.025, 4, 0.8); for (let i = 0; i < 8; i++) this.sprite(false, e.x, 0.14, e.z, 0.9, 0.7, 0xd9b78e, Math.cos(i * 0.785) * 1.4, Math.sin(i * 0.785) * 1.4); }
+      } else if (e.type === 'escape') this.pulse(e.x, e.y, e.z, 0xffffff);
+      else if (e.type === 'over') this.stage.cheer(2);
+      else if (e.type === 'round') { this.angle = 0; this.soot = [0, 0]; }
+    }
+  }
+
+  render(sim: Sim, dt: number, time: number, speed: number, shot: 'fight' | 'orbit' | 'select') {
+    const [a, b] = sim.f;
+    const salute = shot === 'select' ? 1 : sim.phase === 'intro' ? 1 - THREE.MathUtils.smoothstep(sim.phaseT, 58, 84) : 0;
+    // người bị kẹp cập nhật trước, để chân người đánh bám đúng vị trí cổ mới nhất
+    const order = a.state === 'throwing' ? [1, 0] : [0, 1];
+    for (const i of order) {
+      const r = this.rigs[i];
+      this.flash[i] = Math.max(0, this.flash[i] - dt * 9);
+      r.flash(this.flash[i] * 0.13);
+      r.update(sim.f[i], sim.frame, sim.f[1 - i], salute, sim.hitstop > 0 ? 0 : dt * 60 * speed, this.rigs[1 - i]);
+    }
+
+    const bk = sim.bike;
+    if (this.bike) {
+      this.bike.visible = !!bk;
+      if (bk) {
+        this.bike.update(bk, sim.frame, sim.hitstop > 0 ? 0 : dt * 60 * speed);
+        this.puffT += speed > 0 ? dt : 0;
+        if (this.puffT > 0.07 && bk.v > 0.05 && bk.y < 0.05) { this.puffT = 0; this.sprite(false, bk.x - Math.sin(bk.h) * 0.8, bk.y + 0.16, bk.z - Math.cos(bk.h) * 0.8, 0.55 + bk.v, 0.85, bk.y < -0.5 ? 0xcfa27a : 0xc9c4be); }
+      }
+    }
+    this.squad(sim, sim.hitstop > 0 ? 0 : dt * 60 * speed);
+    this.belt(sim, time);
+    // camera: vuông góc với đường nối hai võ sĩ, lùi ra khi họ xa nhau
+    const target = Math.atan2(sim.view.x, sim.view.z);
+    let d = target - this.angle; d = Math.atan2(Math.sin(d), Math.cos(d));
+    this.angle += d * (1 - Math.exp(-dt * 6));
+    const over = sim.phase === 'over' || sim.phase === 'matchEnd';
+    const gap = Math.hypot(a.x - b.x, a.z - b.z);
+    const narrow = Math.max(1, 1.5 / this.cam.aspect);
+    let want = Math.max(3.9, gap * 1.05 + 2.6) * narrow, height = 1.35, extra = 0;
+    let fx = (a.x + b.x) / 2, fz = (a.z + b.z) / 2, fy = 0.98 + Math.max(a.y, b.y, 0) * 0.25;
+    if (sim.phase === 'intro') { const u = 1 - THREE.MathUtils.smoothstep(sim.phaseT, 0, 90); want += u * 3.5; extra = u * 0.7; height += u * 1.6; }
+    if (over) {
+      const w = a.state === 'win' ? a : b.state === 'win' ? b : null;
+      if (w) { fx = w.x; fz = w.z; want = 3.4 * narrow; extra = -0.55 * Math.min(1, w.t / 60); fy = 1.1; }
+    }
+    const sc = sim.f.find(f => f.state === 'throwing' && f.move === 'scissor');
+    if (sc) { extra = 0.6 * Math.sin(Math.PI * Math.min(1, sc.t / SCISSOR.total)); want = 3.7 * narrow; }
+    const zp = sim.f.find(f => f.state === 'throwing' && f.move === 'zap');
+    const ck = sim.f.find(f => f.state === 'throwing' && f.move === 'choke');
+    if (ck) { extra = 0.75 * Math.sin(Math.PI * Math.min(1, ck.t / CHOKE.total)); want = 2.75 * narrow; fy = 1.16; height = 1.5; }
+    const cl = sim.f.find(f => f.state === 'throwing' && f.move === 'climb');
+    if (cl) { const u = Math.min(1, cl.t / CLIMB.total); extra = (sim.onLeft(cl.id) ? 1 : -1) * 0.8 * Math.sin(Math.PI * u); want = 3.9 * narrow; fy = cl.t < CLIMB.last ? 1.28 : 1.05; height = 1.75; }
+    const kn = sim.f.find(f => f.state === 'throwing' && f.move === 'clinch');
+    if (kn) { extra = (sim.onLeft(kn.id) ? 1 : -1) * 0.35 * Math.sin(Math.PI * Math.min(1, kn.t / CLINCH.total)); want = 3.4 * narrow; fy = 1.08; height = 1.4; }
+    if (sim.squad && (sim.squad.phase === 'charge' || zp)) { want = Math.max(want, 5.4 * narrow); height = 2.15; }
+    if (zp) { height = 2.4; extra = (sim.onLeft(zp.id) ? -0.24 : 0.24) * Math.sin(Math.PI * Math.min(1, zp.t / ZAP.total)); want = Math.max(5, gap * 0.95 + 1.5) * narrow; }
+    if (shot === 'select') { this.angle = 0; fx = fz = 0; fy = 0.6; want = 5.4 * narrow; height = 1.3; }
+    if (shot === 'orbit') { extra = time * 0.12; want = Math.max(want, 5.4); height = 1.7; }
+    const film = this.film(sim), cut = (film?.name ?? '') !== this.scenes;
+    this.scenes = film?.name ?? '';
+    const k = cut && !film ? 1 : 1 - Math.exp(-dt * 7);
+    this.dist += (want - this.dist) * k;
+    this.focus.x += (fx - this.focus.x) * k; this.focus.z += (fz - this.focus.z) * k; this.focus.y += (fy - this.focus.y) * k;
+    this.camH += (height - this.camH) * k;
+    this.shake *= Math.exp(-dt * 11);
+    const sh = () => (Math.random() - 0.5) * 2 * this.shake;
+    if (film) {
+      const u = cut ? 1 : 1 - Math.exp(-dt * film.tight);
+      this.eye.lerp(film.eye, u); this.aim.lerp(film.at, u);
+      this.cam.position.set(this.eye.x + sh(), this.eye.y + sh(), this.eye.z + sh());
+      this.cam.lookAt(this.aim);
+    } else {
+      const an = this.angle + extra;
+      this.cam.position.set(this.focus.x + Math.sin(an) * this.dist + sh(), this.camH + sh(), this.focus.z + Math.cos(an) * this.dist + sh());
+      this.cam.lookAt(this.focus);
+    }
+    if (bk && bk.y < -0.3) this.stage.shadeAt(bk.x, bk.z); else this.stage.shadeAt(0, 0);
+
+    this.electric(sim, dt, speed, shot === 'select' || salute > 0);
+    for (const p of this.bits) {
+      if (p.life <= 0) continue;
+      p.life -= dt;
+      if (p.life <= 0) { p.mesh.visible = false; continue; }
+      p.vy -= p.grav * dt;
+      p.mesh.position.x += p.vx * dt; p.mesh.position.y += p.vy * dt; p.mesh.position.z += p.vz * dt;
+      const u = p.life / p.max;
+      p.mesh.scale.setScalar(p.size * u); p.mesh.rotation.x += dt * 14; p.mesh.rotation.y += dt * 11;
+    }
+    for (const p of this.sprites) {
+      if (p.life <= 0) continue;
+      p.life -= dt;
+      if (p.life <= 0) { p.s.visible = false; continue; }
+      const u = p.life / p.max;
+      p.s.scale.setScalar(p.hot ? p.size * (1.25 - u * 0.45) : p.size * (1.5 - u)); p.s.material.opacity = p.hot ? u : u * u * 0.5;
+      p.s.position.x += p.vx * u * dt; p.s.position.z += p.vz * u * dt; p.s.position.y += p.vy * dt;
+    }
+    if (speed > 0) sim.f.forEach((f, i) => {
+      const m = f.state === 'attack' ? MOVES[f.move!] : null;
+      this.rigs[i].tip(m ? LIMB[f.move!] : 'lh', this.v1, this.v2);
+      this.trails[i].push(this.v1, this.v2, !!m && !m.throwDir && f.t >= m.startup * 0.6 && f.t <= m.startup + m.active + 4, dt * speed);
+    });
+    for (const r of this.rings) {
+      if (r.life <= 0) continue;
+      r.life -= dt * 5;
+      if (r.life <= 0) { r.mesh.visible = false; continue; }
+      r.mesh.scale.setScalar(0.1 + (1 - r.life) * 0.5); r.mesh.quaternion.copy(this.cam.quaternion);
+      (r.mesh.material as THREE.MeshBasicMaterial).opacity = r.life * 0.8;
+    }
+    this.stage.update(time, dt, this.cam.position);
+    this.draw();
+  }
+  /** hai đồ đệ */
+  private squad(sim: Sim, k: number) {
+    const q = sim.squad;
+    if (!this.pupils) return;
+    this.pupils.forEach((r, i) => {
+      r.root.visible = !!q;
+      if (!q) return;
+      const m = q.men[i], moving = q.phase === 'enter' ? q.t > 12 && q.t < 80 : q.phase === 'leave' && q.t > 26;
+      const pose = moving ? disciple('run', m.run) : q.phase === 'enter' ? disciple(q.t < 13 ? 'bow' : 'charge', q.t) : q.phase === 'charge' ? disciple('charge', q.t) : q.phase === 'shock' || q.t < 8 ? disciple('fire', q.t + sim.frame) : disciple('bow', 0);
+      r.sit(m.x, m.y, m.z, m.face, 0, 0, pose, k, 0.3);
+    });
+  }
+
+  /** dây đai rời khỏi hông khi Thầy Bảy dùng chiêu siết đai */
+  private belt(sim: Sim, time: number) {
+    sim.f.forEach((f, i) => {
+      const b = this.belts[i].mesh, rig = this.rigs[i], M = MOVES.choke, hit = f.state === 'throwing';
+      const on = f.move === 'choke' && (hit || (f.state === 'attack' && f.t > 7 && f.t < M.startup + M.active + M.recovery - 5));
+      rig.wearBelt(!on); b.visible = on;
+      if (!on) return;
+      b.material.color.set(rig.look.belt);
+      rig.tip('lh', this.v1, this.v3); rig.tip('rh', this.v2, this.v3);
+      if (hit && f.t < CHOKE.release + 3) { this.belts[i].loop(this.v1, this.v2, this.rigs[1 - i].neck(this.v3, 0.385), Math.min(1, Math.max(0, (f.t - 4) / 14))); return; }
+      const out = hit ? 1 - (f.t - CHOKE.release) / 30 : f.t < M.startup + M.active ? (f.t - 15) / (M.startup - 15) : 1 - (f.t - M.startup - M.active) / 18;
+      this.belts[i].fly(this.v1, this.v2, f.face, out, time);
+    });
+  }
+
+  /** tia điện, ánh sáng xanh, trời tối lại, xương lóe lên và khói cháy sém */
+  private electric(sim: Sim, dt: number, speed: number, calm: boolean) {
+    let dark = 0, light = 0;
+    const redraw = speed > 0 && (this.boltT += dt) > 0.035;
+    if (redraw) { this.boltT = 0; this.bolts.clear(); }
+    const eye = this.cam.position, R = (r: number) => (Math.random() - 0.5) * 2 * r, L = this.v1, Q = this.v2, H = this.v3, K = this.v4;
+    let lit = false;
+    sim.f.forEach((f, i) => {
+      const rig = this.rigs[i], o = sim.f[1 - i], other = this.rigs[1 - i];
+      const hold = f.state === 'throwing' && f.move === 'zap' && o.state === 'thrown', sq = sim.squad?.owner === i ? sim.squad : null, charge = sq?.phase === 'charge', m = f.state === 'attack' ? MOVES[f.move!] : null;
+      if (hold) dark = 0.5; else if (charge) dark = Math.max(dark, 0.5 * Math.min(1, sq!.t / 24));
+      // xương lóe chậm (khoảng 3 lần mỗi giây) để không gây chói mắt
+      const jolt = o.state === 'hit' && o.jolt > 0 && o.t < Math.min(24, o.stun - 4);
+      other.shock((hold && f.t % 20 < 10) || (jolt && o.t < 9), this.soot[1 - i]);
+      const palm = f.char === 'bay' && ((calm && f.state === 'idle') || f.state === 'win'), push = !!m && (f.move === 'qi' || f.move === 'twinPalm') && f.t >= m.startup - 2 && f.t < m.startup + m.active + 5;
+      if (!hold && !charge && !palm && !push && !jolt) return;
+      rig.tip('lh', L, H); rig.tip('rh', Q, H); H.addVectors(L, Q).multiplyScalar(0.5);
+      if (hold) { light = 9; this.glow.position.set((H.x + o.x) / 2, 1.5, (H.z + o.z) / 2); } else if (charge) { light = Math.max(light, 5 * Math.min(1, sq!.t / 24)); this.glow.position.copy(H); } else if (push || jolt) { light = Math.max(light, 3); this.glow.position.copy(H); }
+      lit = true;
+      if (!redraw) return;
+      const s = Math.sin(f.face), c = Math.cos(f.face);
+      if ((hold || charge) && sq && this.pupils) for (const p of this.pupils) {
+        p.tip('lh', H, K); this.v5.copy(H); p.tip('rh', H, K); this.v6.copy(H);
+        this.bolts.add(this.v5, this.v6, eye, 0.007, 0.07, 1.4);
+        if (hold) for (const h of [this.v5, this.v6]) for (let k = 0; k < 2; k++) this.bolts.add(h, K.set(o.x + R(0.16), o.y + 1.15 + R(0.45), o.z + R(0.16)), eye, k ? 0.007 : 0.012, 0.17, k ? 1.1 : 2.2);
+        else this.bolts.add(this.v5, this.v6, eye, 0.005, 0.12, 1);
+      }
+      H.addVectors(L, Q).multiplyScalar(0.5);
+      if (hold) {
+        for (const h of [L, Q]) for (let k = 0; k < 3; k++) this.bolts.add(h, K.set(o.x + R(0.16), o.y + 1.2 + R(0.4), o.z + R(0.16)), eye, k ? 0.007 : 0.013, 0.17, k ? 1.1 : 2.4);
+        for (let k = 0; k < 8; k++) { const a = Math.random() * 6.3, y = o.y + 0.2 + Math.random() * 1.4; H.set(o.x + Math.cos(a) * 0.24, y, o.z + Math.sin(a) * 0.24); K.set(o.x + Math.cos(a + 1.6) * 0.3, y + R(0.45), o.z + Math.sin(a + 1.6) * 0.3); this.bolts.add(H, K, eye, 0.006, 0.08, 1.3); }
+        for (let k = 0; k < 2; k++) this.bolts.add(H.set(o.x + R(0.1), o.y + 0.1, o.z + R(0.1)), K.set(o.x + R(0.8), 0.02, o.z + R(0.8)), eye, 0.006, 0.08, 1.2);
+      } else if (charge) {
+        const u = Math.min(1, sq!.t / 24);
+        for (let k = 0; k < 2 + u * 5; k++) this.bolts.add(L, Q, eye, 0.006 + u * 0.006, 0.05 + u * 0.1, 1 + u * 0.6);
+        for (let k = 0; k < u * 4; k++) this.bolts.add(H, K.set(f.x + R(0.7), 0.02, f.z + R(0.7)), eye, 0.006, 0.12, 2);
+        // vòng điện trên sàn: mờ khi còn bám theo, rực lên khi đã chốt
+        const locked = sq!.t >= SQUAD.lock, r = MOVES.zap.width;
+        for (let k = 0; k < 14; k++) {
+          const a0 = (k / 14) * 6.2832, a1 = ((k + 1) / 14) * 6.2832;
+          this.bolts.add(H.set(sq!.ax + Math.cos(a0) * r, 0.04, sq!.az + Math.sin(a0) * r), K.set(sq!.ax + Math.cos(a1) * r, 0.04, sq!.az + Math.sin(a1) * r), eye, locked ? 0.018 : 0.008, 0.035, locked ? 2.4 : 1.1);
+        }
+      } else if (push) {
+        const reach = m!.reach * 0.75;
+        for (const h of [L, Q]) this.bolts.add(h, K.set(f.x + s * reach + R(0.12), 1.2 + R(0.15), f.z + c * reach + R(0.12)), eye, 0.007, 0.09, 2.2);
+      } else if (jolt) {
+        for (const h of [L, Q]) this.bolts.add(h, K.set(o.x + R(0.14), o.y + 1.2 + R(0.3), o.z + R(0.14)), eye, 0.007, 0.1, 1.4);
+        for (let k = 0; k < 4; k++) { const a = Math.random() * 6.3, y = o.y + 0.4 + Math.random() * 1.1; H.set(o.x + Math.cos(a) * 0.24, y, o.z + Math.sin(a) * 0.24); K.set(o.x + Math.cos(a + 1.4) * 0.28, y + R(0.35), o.z + Math.sin(a + 1.4) * 0.28); this.bolts.add(H, K, eye, 0.005, 0.07, 1.2); }
+      } else if (palm) for (let k = 0; k < 2; k++) this.bolts.add(L, Q, eye, 0.005, 0.05, 1.8);
+    });
+    if (redraw || !lit) { if (!lit) this.bolts.clear(); this.bolts.done(); }
+    const k = 1 - Math.exp(-dt * 8);
+    this.dark += (dark - this.dark) * k; this.glow.intensity += (light - this.glow.intensity) * Math.min(1, k * 2);
+    this.renderer.toneMappingExposure = 1.22 * (1 - this.dark);
+    // khói bốc lên từ người vừa bị giật
+    sim.f.forEach((f, i) => {
+      if (!this.soot[i] || speed <= 0 || f.state === 'thrown') return;
+      this.soot[i] = Math.max(0, this.soot[i] - dt * 0.3);
+      if (this.soot[i] > 0.25 && Math.random() < dt * 11) this.sprite(false, f.x + R(0.35), f.y + 0.35 + Math.random() * 0.3, f.z + R(0.35), 0.45, 1.1, 0x4a4644, 0, 0, 0.7);
+    });
+  }
+
+  /** góc máy riêng cho từng chặng của tuyệt chiêu gọi xe; null là trở về máy quay thường */
+  private film(sim: Sim): { name: string; eye: THREE.Vector3; at: THREE.Vector3; tight: number } | null {
+    const b = sim.bike, q = sim.squad;
+    if (q?.phase === 'enter') {
+      const wideQ = Math.max(1, 1.4 / this.cam.aspect), W = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+      // chạy theo sau một đồ đệ từ khán đài lên đài, rồi lùi ra nhìn cả ba thầy trò
+      const near = q.men[0].tx * sim.view.x + q.men[0].tz * sim.view.z > q.men[1].tx * sim.view.x + q.men[1].tz * sim.view.z ? 0 : 1, m = q.men[near];
+      const dx = m.tx - m.sx, dz = m.tz - m.sz, d = Math.hypot(dx, dz), ux = dx / d, uz = dz / d;
+      if (q.t < 60) return { name: 'pupil', eye: W(m.x - ux * 2.9 * wideQ + uz * 0.9, Math.max(m.y, -0.7) + 1.95, m.z - uz * 2.9 * wideQ - ux * 0.9), at: W(m.x + ux * 1.6, Math.max(m.y, -0.6) + 1.05, m.z + uz * 1.6), tight: 14 };
+      const vx = sim.view.x, vz = sim.view.z;
+      return { name: 'trio', eye: W(q.ax + (vx * 5.6 + vz * 1.6) * wideQ, 2.5, q.az + (vz * 5.6 - vx * 1.6) * wideQ), at: W(q.ax, 0.85, q.az), tight: 9 };
+    }
+    if (!b) return null;
+    const f = sim.f[b.owner], o = sim.f[1 - b.owner], V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+    const sx = Math.sin(b.h), sz = Math.cos(b.h), wide = Math.max(1, 1.4 / this.cam.aspect);
+    // điểm lệch theo hướng xe: tới trước, sang trái, lên cao
+    const by = (fwd: number, left: number, up: number) => V(b.x + (sx * fwd + sz * left) * wide, b.y + up, b.z + (sz * fwd - sx * left) * wide);
+    if (b.phase === 'arrive') return { name: 'arrive', eye: V(f.x + (f.x > 0 ? -1.7 : 1.7) * wide, 1.15, f.z - 2.7 * wide), at: V((f.x + b.x * 0.6) / 1.6, 0.95, (f.z + b.z * 0.6) / 1.6), tight: 9 };
+    if (b.phase === 'mount') return { name: 'mount', eye: by(2.7 - b.t * 0.012, 1.9, 1.15), at: by(-0.15, 0, 0.98), tight: 9 };
+    if (b.phase === 'lap') {
+      const u = b.s / b.path.len;
+      if (u < 0.17) return { name: 'out', eye: by(-3.9, 0.7, 1.75), at: by(1.2, 0, 1), tight: 1e9 };
+      if (u < 0.46) return { name: 'front', eye: by(3.5, 0.75, 0.85), at: by(0, -0.35, 1.05), tight: 1e9 };
+      if (u < 0.74) return { name: 'side', eye: by(2.5, -2.05, 1.15), at: by(-0.15, 0.25, 1.05), tight: 1e9 };
+      return { name: 'chase', eye: by(-3.8, 0.9, 2.05), at: by(2, -0.6, 1), tight: 1e9 };
+    }
+    if (b.phase === 'horn' && b.t < 26) return { name: 'horn', eye: by(2.9, 0.8, 0.75), at: by(0, 0, 1.05), tight: 9 };
+    // nhìn qua vai người đang bị nhắm tới để còn kịp né
+    if (!b.hit && b.s < b.target) return { name: 'dodge', eye: V(o.x + sx * 2.9 * wide + sz * 1.15, 1.75, o.z + sz * 2.9 * wide - sx * 1.15), at: V(o.x - sx * 3, 0.95, o.z - sz * 3), tight: 5 };
+    return null;
+  }
+  private scenes = '';
+  private eye = new THREE.Vector3();
+  private aim = new THREE.Vector3();
+  private puffT = 0;
+  private camH = 1.35;
+  private v1 = new THREE.Vector3();
+  private v2 = new THREE.Vector3();
+  private v3 = new THREE.Vector3();
+  private v4 = new THREE.Vector3();
+  private v5 = new THREE.Vector3();
+  private v6 = new THREE.Vector3();
+}

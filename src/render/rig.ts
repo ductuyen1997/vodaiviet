@@ -1,0 +1,513 @@
+/** Võ sĩ: thân, tay áo và ống quần là lưới liền uốn theo khớp; tay chân điều khiển bằng IK hai đốt. */
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { MOVES } from '../sim/moves';
+import { SCISSOR, type Fighter } from '../sim/sim';
+import { blendFrames, mix, poseFor, SALUTE, saluteOf, unwind, type Pose, type V3 } from './poses';
+import { join, link, loft, skin as bind, smooth, type Ring } from './shapes';
+import { cloth, face, jacket, jeans, strands, torso, trunks, waistband, tattoo, tee, tex } from './textures';
+
+export interface Look { suit: string; trim: string; belt: string; badge: string; skin: string; hair: string; bun: boolean; /** thầy già: búi tóc, râu dài, bàn tay mở */ elder?: boolean; /** bàn tay mở */ palm?: boolean; /** võ sĩ Muay Thái: cởi trần, quần đấu; màu quần, viền, băng quấn */ muay?: { shorts: string; trim: string; wrap: string }; back?: [string, string]; street?: { tee: string; ink: string; jeans: string; top: string; /** đội mũ bảo hiểm thì là người lái xe, không cầm dao */ helmet?: string } }
+
+const D = Math.PI / 180;
+const HIP_W = 0.1, THIGH = 0.44, SHIN = 0.43, UPPER = 0.28, FORE = 0.27;
+const PIVOT = 0.95;
+const step = THREE.MathUtils.smoothstep;
+
+const v = () => new THREE.Vector3();
+const A = v(), B = v(), C = v(), T = v(), POLE = v(), X = v(), Y = v(), Z = v(), M = new THREE.Matrix4(), E = new THREE.Euler();
+
+interface Limb { upper: THREE.Group; lower: THREE.Group; end: THREE.Group; l1: number; l2: number }
+/** dải vải đung đưa: góc và vận tốc góc theo hai trục */
+interface Tail { node: THREE.Object3D; rest: THREE.Euler; x: number; z: number; vx: number; vz: number; k: number }
+
+const TORSO: Ring[] = smooth([
+  [-0.17, 0.2, 0.152], [-0.08, 0.188, 0.142], [0.03, 0.168, 0.124], [0.12, 0.153, 0.112], [0.2, 0.163, 0.116], [0.3, 0.19, 0.127],
+  [0.4, 0.21, 0.13], [0.47, 0.196, 0.118], [0.52, 0.15, 0.098], [0.555, 0.092, 0.08], [0.585, 0.066, 0.066],
+]);
+const SLEEVE: Ring[] = smooth([
+  [0.062, 0.003, 0.003], [0.056, 0.03, 0.03], [0.03, 0.06, 0.06], [-0.02, 0.075, 0.074], [-0.08, 0.074, 0.074], [-0.15, 0.069, 0.07], [-0.26, 0.066, 0.068],
+  [-0.32, 0.069, 0.07], [-0.39, 0.081, 0.08], [-0.45, 0.094, 0.09], [-0.452, 0.084, 0.08], [-0.41, 0.062, 0.06],
+]);
+const TROUSER: Ring[] = smooth([
+  [0.07, 0.003, 0.003], [0.062, 0.05, 0.05], [0.035, 0.084, 0.086], [-0.02, 0.105, 0.107], [-0.12, 0.106, 0.113], [-0.28, 0.091, 0.098], [-0.4, 0.081, 0.088],
+  [-0.47, 0.08, 0.086], [-0.57, 0.087, 0.092], [-0.7, 0.1, 0.102], [-0.8, 0.111, 0.111], [-0.803, 0.1, 0.1], [-0.74, 0.075, 0.075],
+]);
+
+// Tú Phố: áo thun rộng tay ngắn, quần jean ống ôm
+const TEE: Ring[] = smooth([
+  [-0.15, 0.2, 0.15], [-0.148, 0.208, 0.158], [-0.05, 0.198, 0.148], [0.08, 0.186, 0.134], [0.2, 0.187, 0.13], [0.3, 0.202, 0.133],
+  [0.4, 0.214, 0.132], [0.47, 0.198, 0.118], [0.52, 0.15, 0.098], [0.555, 0.092, 0.08], [0.575, 0.072, 0.07],
+]);
+const TEE_SLEEVE: Ring[] = smooth([[0.066, 0.003, 0.003], [0.06, 0.034, 0.034], [0.032, 0.066, 0.066], [-0.02, 0.081, 0.08], [-0.1, 0.082, 0.082], [-0.17, 0.086, 0.086], [-0.172, 0.077, 0.077], [-0.12, 0.06, 0.06]]);
+const BARE_ARM: Ring[] = smooth([[-0.02, 0.05, 0.052], [-0.12, 0.055, 0.059], [-0.2, 0.049, 0.052], [-0.28, 0.041, 0.043], [-0.34, 0.047, 0.045], [-0.42, 0.041, 0.037], [-0.5, 0.03, 0.026], [-0.56, 0.029, 0.026]]);
+const JEANS: Ring[] = smooth([[0.07, 0.003, 0.003], [0.062, 0.05, 0.05], [0.035, 0.088, 0.09], [-0.02, 0.107, 0.11], [-0.14, 0.099, 0.106], [-0.3, 0.083, 0.09], [-0.44, 0.071, 0.077], [-0.56, 0.072, 0.082], [-0.7, 0.061, 0.068], [-0.8, 0.057, 0.063], [-0.81, 0.06, 0.066], [-0.835, 0.059, 0.065], [-0.836, 0.05, 0.055]]);
+
+// Somchai: thân trần vai rộng eo thon, quần đấu ống rộng tới giữa đùi
+const BODY: Ring[] = smooth([
+  [-0.17, 0.17, 0.13], [-0.08, 0.166, 0.126], [0.03, 0.153, 0.112], [0.12, 0.146, 0.105], [0.2, 0.158, 0.112], [0.3, 0.188, 0.13, 0, 0.004],
+  [0.38, 0.206, 0.134, 0, 0.006], [0.45, 0.196, 0.118], [0.5, 0.152, 0.094], [0.535, 0.098, 0.074], [0.57, 0.064, 0.062], [0.585, 0.058, 0.058],
+]);
+const NAKED_ARM: Ring[] = smooth([[0.056, 0.003, 0.003], [0.05, 0.032, 0.034], [0.026, 0.056, 0.058], [-0.03, 0.065, 0.066], [-0.1, 0.055, 0.058], [-0.16, 0.055, 0.061], [-0.23, 0.045, 0.049], [-0.28, 0.041, 0.043], [-0.34, 0.048, 0.046], [-0.42, 0.041, 0.037], [-0.5, 0.03, 0.026], [-0.56, 0.029, 0.026]]);
+const TRUNK_LEG: Ring[] = smooth([[0.075, 0.003, 0.003], [0.068, 0.05, 0.05], [0.035, 0.093, 0.096], [-0.03, 0.115, 0.12], [-0.13, 0.121, 0.13], [-0.235, 0.128, 0.14], [-0.237, 0.12, 0.132], [-0.18, 0.1, 0.11]]);
+const NAKED_LEG: Ring[] = smooth([[-0.04, 0.085, 0.09], [-0.16, 0.084, 0.092], [-0.3, 0.068, 0.076], [-0.4, 0.055, 0.06], [-0.44, 0.054, 0.061], [-0.5, 0.05, 0.056], [-0.58, 0.056, 0.066, 0, -0.012], [-0.68, 0.045, 0.052, 0, -0.008], [-0.78, 0.034, 0.039], [-0.84, 0.032, 0.039], [-0.88, 0.034, 0.045]]);
+
+/** gốc toạ độ ở tay phải, thân cán chạy theo +y */
+export const POLE_TIP = 1.27;
+const GRIP_BACK = 0.42;
+function buildPole(steel: THREE.Material, blade: THREE.Material, tape: THREE.Material, wood: THREE.Material) {
+  const g = new THREE.Group();
+  const add = (geo: THREE.BufferGeometry, m: THREE.Material) => { const o = new THREE.Mesh(geo, m); o.castShadow = true; g.add(o); };
+  add(loft([[-GRIP_BACK, 0.004, 0.004], [-GRIP_BACK + 0.004, 0.016, 0.016], [0.9, 0.016, 0.016], [0.905, 0.012, 0.012]], 12), steel);
+  // băng keo quấn chỗ cầm và chỗ hàn
+  for (const [a, b] of [[-0.12, 0.12], [0.3, 0.62], [0.82, 0.93]]) { const rings: Ring[] = []; for (let y = a; y < b; y += 0.024) rings.push([y, 0.0195, 0.0195], [y + 0.02, 0.0185, 0.0185]); add(loft(rings, 12), tape); }
+  add(loft([[0.9, 0.012, 0.017], [0.92, 0.015, 0.022], [0.99, 0.013, 0.02], [1, 0.006, 0.012]], 12), wood);
+  // lưỡi dao bầu: sống thẳng, bụng cong, mũi nhọn
+  const s = new THREE.Shape(); s.moveTo(-0.016, 0.98); s.lineTo(-0.022, 1.14); s.quadraticCurveTo(-0.018, 1.22, 0.012, POLE_TIP); s.quadraticCurveTo(0.052, 1.17, 0.034, 1.02); s.lineTo(0.02, 0.98); s.closePath();
+  add(new THREE.ExtrudeGeometry(s, { depth: 0.002, bevelEnabled: true, bevelThickness: 0.0025, bevelSize: 0.006, bevelSegments: 1, curveSegments: 14 }).translate(0, 0, -0.001).rotateY(-Math.PI / 2), blade);
+  return g;
+}
+
+/** giày thể thao cổ thấp */
+function shoeShape() {
+  const upper = loft(smooth([
+    [-0.075, 0.01, 0.01, 0, 0.03], [-0.068, 0.036, 0.046, 0, 0.026], [-0.01, 0.044, 0.056, 0, 0.022], [0.05, 0.048, 0.042, 0, 0.036], [0.11, 0.053, 0.03, 0, 0.048], [0.155, 0.047, 0.022, 0, 0.055], [0.175, 0.012, 0.01, 0, 0.058],
+  ]), 20).rotateX(Math.PI / 2);
+  const sole = loft([[-0.082, 0.05, 0.03], [-0.08, 0.055, 0.032], [-0.058, 0.055, 0.032], [-0.056, 0.05, 0.03]], 24).scale(1, 1, 4.05).translate(0, 0, 0.05);
+  return { upper, sole };
+}
+
+/** đầu nặn từ khối cầu: hàm thon, hốc mắt, sống mũi, môi, cằm */
+function headShape(hair: boolean, bun: boolean, top?: THREE.Color, side?: THREE.Color) {
+  const g = new THREE.SphereGeometry(1, 96, 64), p = g.attributes.position, uv = g.attributes.uv, tint = new Float32Array(p.count * 3).fill(1), c = new THREE.Color();
+  for (let i = 0; i < p.count; i++) {
+    const nx = p.getX(i), ny = p.getY(i), nz = p.getZ(i), t = step(-ny, 0, 1);
+    let x = nx * 0.078 * (1 - 0.3 * t), y = ny * 0.118, z = nz * 0.097;
+    z *= z < 0 ? 1 - 0.4 * t : 1 - 0.06 * step(nz, 0.6, 1);
+    if (hair) {
+      const line = nz > 0 ? THREE.MathUtils.lerp(-0.005, 0.066, step(nz, 0.25, 0.8)) : THREE.MathUtils.lerp(-0.005, bun ? -0.03 : -0.07, -nz);
+      const k = step(y, line - 0.007, line + 0.007), clump = 1 + 0.018 * Math.sin(nx * 26 + ny * 5) * k;
+      const s = THREE.MathUtils.lerp(0.86, 1.085, k) * clump;
+      x *= s; y *= s; z *= s;
+      if (top && side) { // hai bên cạo ngắn, chỏm nhuộm vuốt dựng
+        const up = step(ny, 0.52, 0.66) * k;
+        x *= 1 - 0.035 * (1 - up); z += up * 0.012;
+        y += up * (0.026 + 0.012 * Math.sin(nx * 21 + nz * 6) + 0.02 * step(nz, -0.2, 0.8));
+        c.copy(side).lerp(top, up); tint.set([c.r, c.g, c.b], i * 3);
+      }
+      uv.setXY(i, uv.getX(i) * 6, uv.getY(i));
+    } else {
+      if (nz > 0) {
+        const b = (x0: number, y0: number, sx: number, sy: number) => Math.exp(-(((x - x0) / sx) ** 2) - ((y - y0) / sy) ** 2);
+        const two = (x0: number, y0: number, sx: number, sy: number) => b(x0, y0, sx, sy) + b(-x0, y0, sx, sy);
+        z += 0.01 * b(0, -0.002, 0.008, 0.022) + 0.019 * b(0, -0.024, 0.011, 0.012) + 0.006 * two(0.011, -0.027, 0.006, 0.006)
+          - 0.009 * two(0.03, 0.01, 0.015, 0.011) + 0.005 * two(0.03, 0.033, 0.02, 0.008) + 0.004 * two(0.044, -0.02, 0.014, 0.014)
+          + 0.006 * b(0, -0.056, 0.017, 0.008) + 0.009 * b(0, -0.094, 0.02, 0.014);
+      }
+      // nửa sau đầu lấy vùng da trơn phía trên ảnh, để mắt môi không in ra gáy
+      uv.setXY(i, 0.5 + x / 0.2, THREE.MathUtils.lerp(0.5 + y / 0.28, 0.95, step(-nz, 0, 0.35)));
+    }
+    p.setXYZ(i, x, y + 0.1, z + 0.012);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(tint, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
+function fistShape(side: number) {
+  const parts: THREE.BufferGeometry[] = [new RoundedBoxGeometry(0.076, 0.078, 0.05, 3, 0.02).translate(0, -0.042, 0)];
+  for (let i = 0; i < 4; i++) {
+    const x = -0.0275 + i * 0.0183, d = i === 0 || i === 3 ? 0.003 : 0;
+    parts.push(link([x, -0.08 + d, -0.008], [x, -0.084 + d, 0.03], 0.0112), link([x, -0.08 + d, 0.034], [x, -0.05, 0.038], 0.0104));
+  }
+  parts.push(link([side * 0.036, -0.03, 0.018], [side * 0.032, -0.05, 0.046], 0.0125), link([side * 0.03, -0.054, 0.05], [-side * 0.004, -0.06, 0.053], 0.0115));
+  return join(parts);
+}
+
+/** bàn tay chưởng: lòng tay hướng theo cẳng tay, ngón dựng lên (−z của cẳng tay) */
+function palmShape(side: number) {
+  const parts: THREE.BufferGeometry[] = [link([0, 0.01, 0.004], [0, -0.03, -0.004], 0.026), new RoundedBoxGeometry(0.076, 0.028, 0.084, 3, 0.012).translate(0, -0.042, -0.02)];
+  for (let i = 0; i < 4; i++) { const x = -0.0275 + i * 0.0183, len = [0.058, 0.07, 0.066, 0.05][side > 0 ? i : 3 - i]; parts.push(link([x, -0.042, -0.058], [x * 1.12, -0.036, -0.06 - len], 0.0092)); }
+  parts.push(link([side * 0.034, -0.044, -0.004], [side * 0.062, -0.05, -0.042], 0.0115));
+  return join(parts);
+}
+
+function footShape() {
+  const sole = loft(smooth([
+    [-0.06, 0.006, 0.006, 0, 0.05], [-0.052, 0.027, 0.026, 0, 0.05], [-0.01, 0.036, 0.046, 0, 0.033], [0.05, 0.039, 0.035, 0, 0.044],
+    [0.1, 0.045, 0.023, 0, 0.056], [0.135, 0.046, 0.016, 0, 0.063], [0.15, 0.036, 0.01, 0, 0.068], [0.153, 0.006, 0.004, 0, 0.068],
+  ]), 18).rotateX(Math.PI / 2);
+  const toes = [0, 1, 2, 3, 4].map(i => new THREE.SphereGeometry(1, 10, 8).scale(0.0125 - i * 0.0012 + (i ? 0 : 0.003), 0.011, 0.018).translate(-0.032 + i * 0.0165, -0.069, 0.155 - i * 0.004));
+  return join([sole, ...toes]);
+}
+
+let FABRIC: ReturnType<typeof cloth> | undefined;
+
+export class Rig {
+  readonly root = new THREE.Group();
+  private body = new THREE.Group();
+  private inner = new THREE.Group();
+  private pelvis = new THREE.Group();
+  private chest = new THREE.Group();
+  private head = new THREE.Group();
+  private arms: [Limb, Limb];
+  private legs: [Limb, Limb];
+  private pose: Pose = SALUTE;
+  private from: Pose = SALUTE;
+  private key = '';
+  private blend = 99;
+  private mats: THREE.MeshStandardMaterial[] = [];
+  private tails: Tail[] = [];
+  private was = new THREE.Vector3();
+  private weapon: THREE.Group | null = null;
+
+  /** các phần của dây đai quấn ở hông */
+  private sash: THREE.Object3D[] = [];
+
+  constructor(readonly look: Look) {
+    const keep = <M extends THREE.MeshStandardMaterial>(m: M) => { this.mats.push(m); return m; };
+    const fabric = (FABRIC ??= cloth()), st = look.street, mt = look.muay, gi = !st && !mt, rep: [number, number] = [2, 2];
+    const bump = tex(fabric.bump, { data: true, repeat: rep }), shade = tex(fabric.shade, { repeat: rep });
+    const cotton = (o: THREE.MeshPhysicalMaterialParameters) => keep(new THREE.MeshPhysicalMaterial({ roughness: 0.82, bumpMap: bump, bumpScale: 2.2, sheen: 0.35, sheenRoughness: 0.6, sheenColor: new THREE.Color(0xffffff), side: THREE.DoubleSide, ...o }));
+    const suit = cotton({ color: look.suit, map: shade }), trim = cotton({ color: look.trim, map: shade }), belt = cotton({ color: look.belt, map: shade, roughness: 0.6 });
+    const coat = cotton({ map: tex(st ? tee(st.tee, st.ink, look.skin, fabric.shade) : jacket(look.suit, look.trim, look.badge, look.skin, fabric.shade, look.back)) });
+    const flesh = (o: THREE.MeshPhysicalMaterialParameters) => keep(new THREE.MeshPhysicalMaterial({ roughness: 0.52, sheen: 0.25, sheenColor: new THREE.Color(0xff8a60), sheenRoughness: 0.5, ...o }));
+    const bare = flesh({ color: look.skin }), facial = flesh({ map: tex(face(look.skin, look.hair, look.bun, !!st, !!look.elder)) });
+    const skinny = mt && flesh({ map: tex(torso(look.skin)) }), satin = (o: THREE.MeshPhysicalMaterialParameters) => keep(new THREE.MeshPhysicalMaterial({ roughness: 0.34, sheen: 0.8, sheenRoughness: 0.35, sheenColor: new THREE.Color(0xffffff), side: THREE.DoubleSide, ...o }));
+    const wrap = mt && cotton({ color: mt.wrap, map: shade });
+    const strand = tex(strands(), { data: true, repeat: [1, 1] });
+    const hair = keep(new THREE.MeshPhysicalMaterial({ color: st && !st.helmet ? 0xffffff : look.hair, vertexColors: true, roughness: 0.42, bumpMap: strand, bumpScale: 3, sheen: 0.3, sheenColor: new THREE.Color(0x9a7a60) }));
+
+    const add = (g: THREE.Object3D, geo: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0) => {
+      // chất liệu tóc nhân với màu đỉnh, thiếu thì thành đen
+      if (m === hair && !geo.attributes.color) geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 3).fill(1), 3));
+      const mesh = new THREE.Mesh(geo, m);
+      mesh.position.set(x, y, z); mesh.castShadow = mesh.receiveShadow = true;
+      g.add(mesh);
+      return mesh;
+    };
+    this.root.add(this.body); this.body.add(this.inner);
+    this.inner.add(this.pelvis, this.chest, this.head);
+
+    // thân áo
+    this.inner.add(bind(loft(st ? TEE : mt ? BODY : TORSO, 40), skinny ?? coat, this.pelvis, this.chest, 0.2, y => step(y, 0.05, 0.2)));
+    add(this.chest, loft(look.bun ? [[0.33, 0.06, 0.06], [0.4, 0.042, 0.044], [0.52, 0.041, 0.045]] : [[0.33, 0.062, 0.062], [0.4, 0.049, 0.051], [0.52, 0.047, 0.051]], 18), bare);
+
+    if (mt) add(this.pelvis, loft([[-0.17, 0.168, 0.135], [-0.12, 0.183, 0.143], [-0.02, 0.176, 0.134], [0.06, 0.163, 0.122], [0.078, 0.161, 0.12], [0.08, 0.15, 0.108]], 40), satin({ map: tex(waistband(mt.shorts, mt.trim)) }));
+    if (gi) {
+      // đai quấn hai vòng, nút thắt và hai đầu đai
+    for (const [y, r] of [[0.108, 0.163], [0.13, 0.159]]) this.sash.push(add(this.pelvis, loft([[y - 0.017, r - 0.004, r * 0.735 - 0.004], [y - 0.012, r, r * 0.735], [y + 0.012, r, r * 0.735], [y + 0.017, r - 0.004, r * 0.735 - 0.004]], 36), belt));
+    this.sash.push(add(this.pelvis, new RoundedBoxGeometry(0.056, 0.046, 0.036, 3, 0.014), belt, 0.012, 0.118, 0.128));
+    }
+    const strip = (parent: THREE.Object3D, m: THREE.Material, w: number, len: number, at: V3, rot: V3, k: number) => {
+      const node = new THREE.Group(); node.position.set(...at); parent.add(node);
+      const g = new THREE.BoxGeometry(w, len, 0.007, 1, 8, 1), p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) p.setZ(i, p.getZ(i) + Math.sin((p.getY(i) / len) * 5) * 0.006);
+      g.computeVertexNormals();
+      add(node, g, m, 0, -len / 2, 0);
+      this.tails.push({ node, rest: new THREE.Euler(...rot), x: 0, z: 0, vx: 0, vz: 0, k });
+    };
+    if (gi) strip(this.pelvis, belt, 0.036, 0.27, [-0.004, 0.108, 0.14], [-0.12, 0, -0.17], 1);
+    if (gi) strip(this.pelvis, belt, 0.036, 0.23, [0.03, 0.108, 0.14], [-0.12, 0, 0.2], 1.15);
+    if (gi) this.sash.push(...this.tails.map(t => t.node));
+
+    // đầu
+    add(this.head, headShape(false, look.bun), facial);
+    add(this.head, headShape(true, look.bun || !!look.elder, st && !st.helmet ? new THREE.Color(st.top) : undefined, st && new THREE.Color(look.hair)), hair);
+    for (const s of [-1, 1]) { const ear = add(this.head, new THREE.SphereGeometry(1, 14, 10), bare, s * 0.077, 0.096, 0.004); ear.scale.set(0.009, 0.026, 0.016); ear.rotation.set(-0.15, s * 0.35, 0); }
+    if (st) {
+      const gold = keep(new THREE.MeshStandardMaterial({ color: 0xf0bb3c, metalness: 0.9, roughness: 0.24 }));
+      // dây chuyền mắt xích và mặt vuông, khuyên tai
+      const links: THREE.BufferGeometry[] = [];
+      for (let i = 0; i <= 34; i++) { const u = i / 34, a = (u - 0.5) * 4.6, y = 0.385 - 0.13 * Math.pow(Math.cos(a / 2), 2); links.push(new THREE.SphereGeometry(0.0085, 8, 6).translate(Math.sin(a) * 0.092, y, 0.02 + Math.cos(a) * (0.085 + (0.385 - y) * 0.26))); }
+      links.push(new RoundedBoxGeometry(0.036, 0.044, 0.01, 2, 0.003).translate(0, 0.232, 0.146));
+      add(this.chest, join(links), gold); add(this.head, new THREE.TorusGeometry(0.009, 0.0024, 6, 14), gold, 0.081, 0.068, 0.006);
+      if (st.helmet) {
+        const shell = keep(new THREE.MeshPhysicalMaterial({ color: st.helmet, roughness: 0.25, clearcoat: 1, side: THREE.DoubleSide })), dark = keep(new THREE.MeshPhysicalMaterial({ color: 0x0e0f12, roughness: 0.12, clearcoat: 1 }));
+        add(this.head, new THREE.SphereGeometry(1, 32, 16, 0, Math.PI * 2, 0, Math.PI * 0.53).scale(0.104, 0.124, 0.128), shell, 0, 0.134, 0.004).rotation.x = -0.1;
+        add(this.head, new RoundedBoxGeometry(0.15, 0.012, 0.075, 2, 0.005), shell, 0, 0.158, 0.135).rotation.x = 0.16; // lưỡi trai
+        for (const k of [-1, 1]) { add(this.head, new RoundedBoxGeometry(0.058, 0.034, 0.012, 3, 0.006), dark, k * 0.034, 0.108, 0.106).rotation.y = k * 0.22; add(this.head, link([k * 0.062, 0.114, 0.1], [k * 0.08, 0.11, 0.01], 0.003, 6), dark); add(this.head, link([k * 0.086, 0.12, 0.02], [k * 0.02, -0.012, 0.055], 0.004, 6), dark); }
+        add(this.head, link([-0.01, 0.113, 0.113], [0.01, 0.113, 0.113], 0.003, 6), dark);
+      } else {
+      const tape = cotton({ color: 0xb3271d, map: shade }), steel = keep(new THREE.MeshStandardMaterial({ color: 0x8d949a, metalness: 0.85, roughness: 0.38 }));
+      this.weapon = buildPole(steel, keep(new THREE.MeshStandardMaterial({ color: 0xe4eaee, metalness: 0.95, roughness: 0.16 })), tape, keep(new THREE.MeshStandardMaterial({ color: 0x4e4a46, metalness: 0.6, roughness: 0.6 })));
+      this.inner.add(this.weapon);
+      }
+    } else if (mt) {
+      // mongkol: vòng bện quấn đầu, đuôi thắt phía sau; vòng cổ hoa
+      const cord = cotton({ color: mt.trim, map: shade }), red = cotton({ color: mt.shorts, map: shade });
+      const ringOf = (n: number, off: number) => join(Array.from({ length: n }, (_, i) => { const a = ((i + off) / n) * Math.PI * 2, b = a + 0.2; return link([Math.sin(a) * 0.089, 0.011, Math.cos(a) * 0.108], [Math.sin(b) * 0.089, -0.011, Math.cos(b) * 0.108], 0.0105, 6); }));
+      for (const [m, off] of [[cord, 0], [red, 0.5]] as const) { const o = add(this.head, ringOf(18, off), m, 0, 0.162, 0.01); o.rotation.x = -0.14; }
+      add(this.head, link([0, 0.15, -0.1], [0, 0.165, -0.16], 0.012, 8), red);
+      strip(this.head, cord, 0.018, 0.16, [0.01, 0.16, -0.16], [0.5, 0, 0.16], 1.6); strip(this.head, red, 0.018, 0.14, [-0.01, 0.16, -0.16], [0.55, 0, -0.18], 1.9);
+    } else if (look.bun || look.elder) {
+      const bun = add(this.head, new THREE.SphereGeometry(0.05, 20, 14), hair, 0, 0.215, -0.068); bun.scale.set(1, 0.85, 1);
+      const tie = add(this.head, new THREE.TorusGeometry(0.036, 0.009, 8, 20), trim, 0, 0.193, -0.054); tie.rotation.x = Math.PI / 2 - 0.5;
+      if (look.elder) {
+        // râu dài tới ngực, ria rủ hai bên
+        const beard = add(this.head, loft(smooth([[0.032, 0.03, 0.012, 0, 0.082], [0.008, 0.043, 0.026, 0, 0.074], [-0.03, 0.038, 0.024, 0, 0.084], [-0.09, 0.027, 0.016, 0, 0.1], [-0.15, 0.012, 0.008, 0, 0.108], [-0.18, 0.002, 0.002, 0, 0.11]]), 20), hair); beard.castShadow = true;
+        add(this.head, join([-1, 1].flatMap(k => [link([k * 0.004, 0.054, 0.108], [k * 0.026, 0.044, 0.1], 0.0048, 6), link([k * 0.026, 0.044, 0.1], [k * 0.036, -0.01, 0.096], 0.0036, 6)])), hair);
+      } else for (const s of [-1, 1]) add(this.head, link([s * 0.074, 0.13, 0.05], [s * 0.071, 0.05, 0.048], 0.0055, 6), hair); // tóc mai
+    } else {
+      const band = add(this.head, loft([[-0.015, 0.0855, 0.104], [-0.01, 0.0885, 0.108], [0.01, 0.0875, 0.107], [0.015, 0.084, 0.103]], 36), belt, 0, 0.155, 0.01); band.rotation.x = -0.12;
+      add(this.head, new RoundedBoxGeometry(0.03, 0.026, 0.02, 2, 0.008), belt, 0, 0.143, -0.098);
+      strip(this.head, belt, 0.022, 0.2, [0.008, 0.143, -0.104], [0.3, 0, 0.14], 1.6);
+      strip(this.head, belt, 0.022, 0.17, [-0.008, 0.143, -0.104], [0.35, 0, -0.16], 1.9);
+    }
+
+    const limb = (l1: number, l2: number): Limb => {
+      const l: Limb = { upper: new THREE.Group(), lower: new THREE.Group(), end: new THREE.Group(), l1, l2 };
+      this.inner.add(l.upper, l.lower, l.end);
+      return l;
+    };
+    const ink = st && flesh({ map: tex(tattoo(look.skin)) }), denim = st && cotton({ map: tex(jeans(st.jeans, look.skin)) });
+    const arm = (side: number) => {
+      const l = limb(UPPER, FORE), elbow = (y: number) => step(-y, UPPER - 0.06, UPPER + 0.06);
+      if (mt) {
+        this.inner.add(bind(loft(NAKED_ARM, 24), bare, l.upper, l.lower, -UPPER, elbow));
+        // prajioud ở bắp tay, băng quấn từ cổ tay tới nắm đấm
+        add(l.upper, loft([[-0.105, 0.058, 0.061], [-0.107, 0.063, 0.066], [-0.133, 0.063, 0.067], [-0.135, 0.058, 0.062]], 22), satin({ color: mt.trim })); add(l.upper, link([side * 0.062, -0.12, 0], [side * 0.075, -0.2, 0.01], 0.006, 6), satin({ color: mt.trim }));
+        const turns: Ring[] = []; for (let i = 0; i < 7; i++) { const y = -0.16 - i * 0.016, r = 0.043 - i * 0.0017; turns.push([y, r + 0.002, r - 0.002], [y - 0.013, r + 0.001, r - 0.003], [y - 0.0145, r - 0.002, r - 0.006]); }
+        add(l.lower, loft(turns, 20), wrap!); add(l.end, fistShape(side), wrap!);
+        return l;
+      }
+      if (st) {
+        this.inner.add(bind(loft(TEE_SLEEVE, 24), cotton({ color: st.tee, map: shade }), l.upper, l.lower, -UPPER, elbow));
+        this.inner.add(bind(loft(BARE_ARM, 22), ink!, l.upper, l.lower, -UPPER, elbow));
+        add(l.end, fistShape(side), bare);
+        return l;
+      }
+      this.inner.add(bind(loft(SLEEVE, 24), suit, l.upper, l.lower, -UPPER, y => step(-y, UPPER - 0.06, UPPER + 0.06)));
+      add(l.lower, loft([[-0.147, 0.0905, 0.087], [-0.15, 0.0945, 0.0905], [-0.168, 0.0965, 0.0925], [-0.172, 0.092, 0.088]], 24), trim);
+      add(l.lower, loft(smooth([[-0.05, 0.045, 0.045], [-0.12, 0.046, 0.043], [-0.2, 0.036, 0.032], [-0.26, 0.029, 0.025], [-0.29, 0.03, 0.026]]), 16), bare);
+      add(l.end, look.elder || look.palm ? palmShape(side) : fistShape(side), bare);
+      return l;
+    };
+    const sneaker = st && cotton({ color: 0xe9e6df, map: shade, roughness: 0.6 }), rubber = st && keep(new THREE.MeshStandardMaterial({ color: 0xc8321f, roughness: 0.7 }));
+    const silk = mt && satin({ map: tex(trunks(mt.shorts, mt.trim)) });
+    const leg = () => {
+      const l = limb(THIGH, SHIN);
+      if (mt) {
+        this.inner.add(bind(loft(NAKED_LEG, 26), bare, l.upper, l.lower, -THIGH, y => step(-y, THIGH - 0.07, THIGH + 0.07)));
+        add(l.upper, loft(TRUNK_LEG, 32), silk!);
+        add(l.lower, loft([[-0.31, 0.041, 0.047], [-0.313, 0.046, 0.052], [-0.4, 0.04, 0.047], [-0.403, 0.034, 0.041]], 20), wrap!); add(l.end, footShape(), bare);
+        return l;
+      }
+      if (st) {
+        this.inner.add(bind(loft(JEANS, 28), denim!, l.upper, l.lower, -THIGH, y => step(-y, THIGH - 0.07, THIGH + 0.07)));
+        const shoe = shoeShape(); add(l.end, shoe.upper, sneaker!); add(l.end, shoe.sole, rubber!);
+        return l;
+      }
+      this.inner.add(bind(loft(TROUSER, 28), suit, l.upper, l.lower, -THIGH, y => step(-y, THIGH - 0.075, THIGH + 0.075)));
+      add(l.lower, loft(smooth([[-0.2, 0.05, 0.055], [-0.32, 0.038, 0.042], [-0.4, 0.031, 0.036], [-0.45, 0.034, 0.042]]), 16), bare);
+      add(l.end, footShape(), bare);
+      return l;
+    };
+    this.arms = [arm(-1), arm(1)];
+    this.legs = [leg(), leg()];
+    this.bones();
+    this.paint = this.mats.map(m => m.color.clone());
+  }
+
+  // ---------- bị điện giật ----------
+  private skeleton: THREE.Mesh[] = [];
+  private paint: THREE.Color[] = [];
+  private shade = -1;
+  /** bộ xương hoạt hình, chỉ lóe lên khi bị giật */
+  private bones() {
+    const ivory = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.95, 1.1, 1.3), transparent: true, depthTest: false, depthWrite: false, fog: false });
+    const hole = new THREE.MeshBasicMaterial({ color: 0x0a1230, transparent: true, depthTest: false, depthWrite: false, fog: false });
+    const put = (g: THREE.Object3D, geo: THREE.BufferGeometry, m = ivory, order = 20) => { const o = new THREE.Mesh(geo, m); o.renderOrder = order; o.visible = false; g.add(o); this.skeleton.push(o); };
+    const bone = (len: number, r: number) => join([link([0, -0.02, 0], [0, -len + 0.02, 0], r), ...[-0.012, -len + 0.012].flatMap(y => [-1, 1].map(k => new THREE.SphereGeometry(r * 1.45, 10, 8).translate(k * r * 0.9, y, 0)))]);
+    for (const l of this.arms) { put(l.upper, bone(l.l1, 0.014)); put(l.lower, bone(l.l2, 0.012)); put(l.end, join([-1.5, -0.5, 0.5, 1.5].map(i => link([i * 0.009, -0.01, 0], [i * 0.017, -0.085, 0.01], 0.0055, 6)))); }
+    for (const l of this.legs) { put(l.upper, bone(l.l1, 0.019)); put(l.lower, bone(l.l2, 0.016)); put(l.end, join([-1, 0, 1].map(i => link([i * 0.01, -0.04, -0.02], [i * 0.022, -0.06, 0.13], 0.008, 6)))); }
+    const ribs: THREE.BufferGeometry[] = [link([0, -0.08, -0.02], [0, 0.4, -0.02], 0.014), link([-0.19, 0.31, 0.02], [0.19, 0.31, 0.02], 0.011), link([0, 0.1, 0.09], [0, 0.29, 0.085], 0.011)];
+    for (let i = 0; i < 5; i++) ribs.push(new THREE.TorusGeometry(1, 0.075, 6, 28).rotateX(Math.PI / 2 + 0.12).scale(0.105 + Math.sin(i * 0.7 + 0.6) * 0.03, 0.12, 0.085).translate(0, 0.06 + i * 0.05, 0.01));
+    put(this.chest, join(ribs));
+    put(this.pelvis, join([new THREE.TorusGeometry(0.075, 0.02, 8, 24).scale(1.25, 0.8, 1).translate(0, 0.03, 0.02), link([0, 0, -0.02], [0, 0.14, -0.02], 0.014)]));
+    put(this.head, join([new THREE.SphereGeometry(1, 24, 18).scale(0.068, 0.076, 0.08).translate(0, 0.13, 0.01), new RoundedBoxGeometry(0.066, 0.05, 0.06, 3, 0.016).translate(0, 0.048, 0.045)]));
+    put(this.head, join([...[-1, 1].map(k => new THREE.SphereGeometry(1, 14, 10).scale(0.019, 0.021, 0.02).translate(k * 0.028, 0.118, 0.075)), new THREE.ConeGeometry(0.009, 0.02, 3).translate(0, 0.085, 0.088), ...[-2, -1, 0, 1, 2].map(i => new RoundedBoxGeometry(0.0035, 0.022, 0.012, 1, 0.001).translate(i * 0.0105, 0.05, 0.076))]), hole, 21);
+  }
+  /** xray: hiện xương trên nền thân tối; soot 0..1: độ cháy sém */
+  shock(xray: boolean, soot: number) {
+    const k = xray ? 9 : Math.round(soot * 8) / 10;
+    if (k === this.shade) return;
+    this.shade = k;
+    for (const b of this.skeleton) b.visible = xray;
+    this.mats.forEach((m, i) => { if (xray) m.color.setRGB(0.012, 0.03, 0.12); else m.color.copy(this.paint[i]).multiplyScalar(1 - k); });
+  }
+
+  /** đầu mút của tay/chân đang ra đòn, để vẽ vệt */
+  tip(which: 'lh' | 'rh' | 'lf' | 'rf' | 'wp', end: THREE.Vector3, mid: THREE.Vector3) {
+    if (which === 'wp') {
+      if (!this.weapon) return;
+      this.weapon.updateWorldMatrix(true, false);
+      this.weapon.localToWorld(end.set(0, POLE_TIP, 0)); this.weapon.localToWorld(mid.set(0, 0.75, 0));
+      return;
+    }
+    const l = (which[1] === 'h' ? this.arms : this.legs)[which[0] === 'l' ? 0 : 1];
+    l.end.updateWorldMatrix(true, false); l.lower.updateWorldMatrix(true, false);
+    l.end.localToWorld(end.set(0, which[1] === 'h' ? -0.06 : -0.05, 0.03));
+    l.lower.localToWorld(mid.set(0, -l.l2 * 0.35, 0));
+  }
+
+  /** đai và băng đầu trễ theo chuyển động, luôn muốn rủ xuống */
+  private sway(advance: number) {
+    const dt = Math.min(2, advance);
+    if (dt <= 0) return;
+    this.pelvis.updateWorldMatrix(true, false);
+    const now = this.pelvis.getWorldPosition(A), move = B.subVectors(now, this.was).divideScalar(dt);
+    if (move.length() > 0.3) move.set(0, 0, 0); // vừa đặt lại vị trí
+    this.was.copy(now);
+    for (const t of this.tails) {
+      const front = t.node.position.z > 0;
+      const local = C.copy(move).add(T.set(0, 0.035, 0)); // hướng "gió" cộng trọng lực, trong hệ của nút thắt
+      local.applyQuaternion(t.node.parent!.getWorldQuaternion(FLAT).invert());
+      const wantX = THREE.MathUtils.clamp(Math.atan2(local.z, Math.max(0.012, local.y)), front ? -1.5 : -0.25, front ? 0.12 : 1.5) * 0.9; // không đâm vào người
+      const wantZ = THREE.MathUtils.clamp(-Math.atan2(local.x, Math.max(0.012, local.y)), -1.2, 1.2) * 0.8;
+      t.vx = (t.vx + (wantX - t.x) * 0.09 * t.k * dt) * Math.pow(0.84, dt); t.vz = (t.vz + (wantZ - t.z) * 0.09 * t.k * dt) * Math.pow(0.84, dt);
+      t.x += t.vx * dt; t.z += t.vz * dt;
+      t.node.rotation.set(t.rest.x + t.x, 0, t.rest.z + t.z);
+    }
+  }
+
+  /** chớp sáng khi trúng đòn */
+  flash(amount: number) {
+    for (const m of this.mats) m.emissive.setRGB(amount, amount * 0.85, amount * 0.6);
+  }
+
+  update(f: Fighter, clock: number, foe: Fighter, salute: number, advance: number, foeRig: Rig) {
+    const key = f.state === 'attack' || f.state === 'throwing' ? f.state + f.move : f.state + (f.state === 'guard' ? f.low : '');
+    // cùng một đòn lặp lại cũng phải hòa trộn lại từ đầu
+    if (key !== this.key || (f.state === 'attack' && f.t < this.lastT)) { this.key = key; this.from = this.pose; this.blend = 0; }
+    // cú lật ngang kết thúc đúng ở thế nằm, chỉ khác cách ghi góc: không hòa trộn
+    if (f.state === 'down' && this.from.flip[0]) this.blend = 99;
+    this.lastT = f.t;
+    this.blend += advance;
+    let to = poseFor(f, clock, foe);
+    if (salute > 0) to = mix(to, saluteOf(f), salute);
+    // đòn dừng ở mặt trước thân đối thủ thay vì xuyên qua
+    if (f.state === 'attack' && Math.abs(to.body[0]) < 20 && foe.state !== 'down') {
+      const max = Math.max(0.45, Math.hypot(foe.x - f.x, foe.z - f.z) - 0.14);
+      const cut = (p: V3): V3 => (p[2] > max ? [p[0], p[1], max] : p);
+      to = { ...to, lh: cut(to.lh), rh: cut(to.rh), lf: cut(to.lf), rf: cut(to.rf) };
+      if (this.weapon && MOVES[f.move!].startup <= f.t + 6) { // rụt cán lại để mũi dao dừng ở mặt trước đối thủ
+        const n = POLE_TIP * to.wd[2] / Math.hypot(...to.wd), room = Math.hypot(foe.x - f.x, foe.z - f.z) - 0.16;
+        if (n > 0) to = { ...to, rh: [to.rh[0], to.rh[1], Math.max(-0.42, Math.min(to.rh[2], room - n))] };
+      }
+    }
+    const n = blendFrames(f), k = Math.min(1, this.blend / n);
+    this.pose = k < 1 ? mix(unwind(this.from, to), to, k * k * (3 - 2 * k)) : to;
+    this.root.position.set(f.x, f.y, f.z);
+    this.root.rotation.set(f.pitch, f.face, f.lean, 'YXZ');
+    this.apply(f.state === 'throwing' && f.move === 'scissor' ? this.gripLegs(this.pose, f, foeRig) : this.pose);
+    this.sway(advance);
+  }
+  private lastT = 0;
+
+  /** đặt thẳng vào một tư thế trên xe, không qua trạng thái trận đấu */
+  sit(x: number, y: number, z: number, h: number, pitch: number, lean: number, pose: Pose, advance: number, hands = 1) {
+    const k = Math.min(1, 0.25 * advance), hk = Math.min(1, hands < 1 ? hands * advance : 1), was = this.pose;
+    this.pose = mix(this.pose, pose, k); const at = mix(was, pose, hk); this.pose = { ...this.pose, lh: at.lh, rh: at.rh, lf: at.lf, rf: at.rf };
+    this.root.position.set(x, y, z); this.root.rotation.set(pitch, h, lean, 'YXZ');
+    this.apply(this.pose);
+  }
+
+  /** tháo hoặc thắt lại đai */
+  wearBelt(on: boolean) { for (const o of this.sash) o.visible = on; }
+
+  /** vị trí cổ trong thế giới, để đòn kẹp cổ bám vào */
+  neck(out: THREE.Vector3, y = 0.4) {
+    this.chest.updateWorldMatrix(true, false);
+    return this.chest.localToWorld(out.set(0, y, 0));
+  }
+
+  /** kéo hai cổ chân tới hai bên cổ đối thủ (xoay theo thân người đánh), gối mở ra ngoài để vòng qua */
+  private gripLegs(p: Pose, f: Fighter, foe: Rig): Pose {
+    const open = 1 - THREE.MathUtils.smoothstep(f.t, 0, 9);
+    const w = 1 - THREE.MathUtils.smoothstep(f.t, SCISSOR.twist + 1, SCISSOR.twist + 9);
+    if (w <= 0) return p;
+    this.placeBody(p);
+    const neck = foe.neck(new THREE.Vector3()), axis = new THREE.Vector3(1, 0, 0).transformDirection(this.inner.matrixWorld);
+    const local = (side: number): V3 => {
+      const at = neck.clone().addScaledVector(axis, side).add(new THREE.Vector3(Math.sin(f.face) * 0.13, 0, Math.cos(f.face) * 0.13));
+      return this.inner.worldToLocal(at).toArray() as V3;
+    };
+    const mix = (a: V3, b: V3): V3 => [a[0] + (b[0] - a[0]) * w, a[1] + (b[1] - a[1]) * w, a[2] + (b[2] - a[2]) * w];
+    const s = 0.09 + open * 0.3;
+    return { ...p, lf: mix(p.lf, local(s)), rf: mix(p.rf, local(-s)), lk: [1, 0, 0.35], rk: [-1, 0, 0.35] };
+  }
+
+  private placeBody(p: Pose) {
+    this.body.position.set(p.flip[1], PIVOT + p.body[2], 0);
+    this.body.rotation.set(p.body[0] * D, p.body[1] * D, p.flip[0] * D, 'ZXY');
+    this.inner.position.y = -PIVOT;
+    this.inner.updateWorldMatrix(true, false);
+  }
+
+  private apply(p: Pose) {
+    this.placeBody(p);
+
+    const rot = (g: THREE.Object3D, r: V3) => g.quaternion.setFromEuler(E.set(r[0] * D, r[1] * D, r[2] * D, 'XZY'));
+    this.pelvis.position.fromArray(p.pel);
+    rot(this.pelvis, p.hip);
+    rot(this.chest, p.chest);
+    // thắt lưng nằm giữa hông và ngực nên nghiêng theo cả hai
+    A.set(0, 0.1, 0).applyQuaternion(this.pelvis.quaternion).add(this.pelvis.position);
+    this.chest.position.copy(A).add(B.set(0, 0.1, 0).applyQuaternion(this.chest.quaternion));
+    this.head.position.set(0, 0.46, 0).applyQuaternion(this.chest.quaternion).add(this.chest.position);
+    this.head.quaternion.setFromEuler(E.set((p.head[0] + p.chest[0] * 0.35) * D, p.head[1] * D, (p.head[2] + p.chest[2] * 0.4) * D, 'XZY'));
+
+    this.solve(this.arms[1], this.chest, -0.215, 0.29, p.rh, p.re, false);
+    let lh = p.lh;
+    if (this.weapon) {
+      // cán đi qua nắm tay phải theo hướng wd; tay trái bám vào cán
+      const dir = X.fromArray(p.wd).normalize().clone(), hand = this.arms[1].end;
+      this.weapon.position.set(0, -0.05, 0.02).applyQuaternion(hand.quaternion).add(hand.position);
+      Z.set(0, 1, 0).addScaledVector(dir, -dir.y); if (Z.lengthSq() < 0.01) Z.set(0, 0, -1).addScaledVector(dir, dir.z);
+      Z.normalize(); X.crossVectors(dir, Z);
+      this.weapon.quaternion.setFromRotationMatrix(M.makeBasis(X, dir, Z));
+      const g = this.weapon.position, k = p.wg[0], d = p.wg[1];
+      lh = [0, 1, 2].map(i => p.lh[i] + (g.getComponent(i) + dir.getComponent(i) * d - p.lh[i]) * k) as V3;
+    }
+    this.solve(this.arms[0], this.chest, 0.215, 0.29, lh, p.le, false);
+    this.solve(this.legs[0], this.pelvis, HIP_W, -0.03, p.lf, p.lk, true);
+    this.solve(this.legs[1], this.pelvis, -HIP_W, -0.03, p.rf, p.rk, true);
+  }
+
+  private aim(g: THREE.Object3D, from: THREE.Vector3, to: THREE.Vector3, fwd: THREE.Vector3) {
+    Y.subVectors(from, to).normalize();
+    X.crossVectors(Y, fwd);
+    if (X.lengthSq() < 1e-6) X.set(1, 0, 0);
+    X.normalize();
+    Z.crossVectors(X, Y);
+    g.position.copy(from);
+    g.quaternion.setFromRotationMatrix(M.makeBasis(X, Y, Z));
+  }
+
+  private solve(l: Limb, parent: THREE.Object3D, x: number, y: number, target: V3, pole: V3, isLeg: boolean) {
+    A.set(x, y, 0).applyQuaternion(parent.quaternion).add(parent.position);
+    T.fromArray(target);
+    C.subVectors(T, A);
+    const d = Math.min(Math.max(C.length(), Math.abs(l.l1 - l.l2) + 0.05), l.l1 + l.l2 - 0.004);
+    C.normalize();
+    T.copy(A).addScaledVector(C, d);
+    // khớp giữa nằm về phía vectơ pole
+    POLE.fromArray(pole);
+    POLE.addScaledVector(C, -POLE.dot(C));
+    if (POLE.lengthSq() < 1e-6) POLE.set(0, 0, 1);
+    POLE.normalize();
+    const a = (l.l1 * l.l1 - l.l2 * l.l2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, l.l1 * l.l1 - a * a));
+    B.copy(A).addScaledVector(C, a).addScaledVector(POLE, h);
+    const fwd = POLE.clone();
+    this.aim(l.upper, A, B, fwd);
+    this.aim(l.lower, B, T, fwd);
+    l.end.position.copy(T);
+    if (!isLeg) { l.end.quaternion.copy(l.lower.quaternion); return; }
+    // chân chạm đất thì bàn chân nằm phẳng, đá lên thì vuông góc ống chân
+    const up = THREE.MathUtils.smoothstep(T.y, 0.13, 0.4);
+    const flat = FLAT.setFromAxisAngle(UP, Math.atan2(pole[0], Math.max(0.2, pole[2])));
+    l.end.quaternion.copy(flat).slerp(l.lower.quaternion, up);
+  }
+}
+const UP = new THREE.Vector3(0, 1, 0), FLAT = new THREE.Quaternion();

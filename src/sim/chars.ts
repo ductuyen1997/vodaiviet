@@ -1,0 +1,48 @@
+/** Danh sách võ sĩ và lệnh nào ra đòn nào. */
+import type { MoveId } from './moves';
+
+export type CharId = 'lam' | 'som' | 'tu' | 'bay';
+/** u ↑, d ↓, f →, b ←; S = P+K, G = P khi địch nằm; X = P+K+G, không phải ai cũng có */
+type Cmd = 'P' | 'dP' | 'fP' | 'dfP' | 'K' | 'uK' | 'dK' | 'fK' | 'bK' | 'S' | 'T' | 'bT' | 'G';
+export type MoveSet = Record<Cmd, MoveId> & { X?: MoveId };
+
+const VOVINAM: MoveSet = {
+  P: 'jab', dP: 'lowP', fP: 'elbow', dfP: 'upper', K: 'highK', uK: 'flyK', dK: 'sweep', fK: 'sideK', bK: 'spinK',
+  S: 'scissor', T: 'throwF', bT: 'throwB', G: 'groundP',
+};
+
+export interface Character {
+  id: CharId; name: string; style: string; about: string; set: MoveSet;
+  /** cầm binh khí dài */
+  pole?: boolean;
+  /** đánh bằng lòng bàn tay */
+  palm?: boolean;
+  /** võ sĩ Muay Thái */
+  muay?: boolean;
+  /** thang 1–5, hiện trên bảng chọn */
+  stats: { speed: number; power: number; reach: number };
+}
+
+export const CHARS: Record<CharId, Character> = {
+  lam: { id: 'lam', name: 'Lam', style: 'Vovinam', about: 'Cân bằng, nhiều liên hoàn. Tuyệt chiêu kẹp cổ.', set: VOVINAM, stats: { speed: 4, power: 4, reach: 2 } },
+  som: {
+    id: 'som', name: 'Somchai', style: 'Muay Thái', about: 'Áp sát bằng chỏ và gối. Leo lên người đối thủ mà nện chỏ.', muay: true, stats: { speed: 4, power: 5, reach: 2 },
+    set: { ...VOVINAM, K: 'roundK', dK: 'lowK', fK: 'teep', bK: 'backElbow', S: 'clinch', X: 'climb' },
+  },
+  tu: {
+    id: 'tu', name: 'Tú Phố', style: 'Dao phóng lợn', about: 'Đánh rất xa nhưng ra đòn chậm, kỵ bị áp sát. Gọi được bạn chạy Exciter.', pole: true, stats: { speed: 2, power: 4, reach: 5 },
+    set: { ...VOVINAM, P: 'thrust', dP: 'poke', fP: 'lunge', dfP: 'poleUp', K: 'stomp', dK: 'poleSweep', bK: 'poleSpin', S: 'rush', X: 'ride' },
+  },
+  bay: {
+    id: 'bay', name: 'Thầy Bảy', style: 'Nam Huỳnh Đạo', about: 'Siết đai, gọi đồ đệ cùng giật điện. Đánh vào lúc Thầy thủ là bị giật ngược.', palm: true, stats: { speed: 3, power: 5, reach: 4 },
+    set: { ...VOVINAM, P: 'palm', fP: 'qi', S: 'choke', X: 'zap' },
+  },
+};
+export const CHAR_IDS = Object.keys(CHARS) as CharId[];
+
+/** mọi đòn của một võ sĩ, kể cả đòn nối chuỗi, theo thứ tự lệnh */
+export function movesOf(id: CharId, next: (m: MoveId) => MoveId[]): MoveId[] {
+  const out: MoveId[] = [], add = (m: MoveId) => { if (!out.includes(m)) { out.push(m); next(m).forEach(add); } };
+  Object.values(CHARS[id].set).forEach(add);
+  return out;
+}

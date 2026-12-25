@@ -1,0 +1,227 @@
+/**
+ * Bảng đòn. Mọi con số đều tính bằng khung hình (60 khung = 1 giây) và mét.
+ * startup  = khung đầu tiên đòn có thể trúng
+ * onHit / onGuard = lợi thế khung của người đánh sau khi trúng / bị đỡ
+ */
+export type Height = 'high' | 'mid' | 'low';
+export type Effect = 'stun' | 'knockdown' | 'launch';
+export type Button = 'P' | 'K' | 'T' | 'S' | 'X'; // X = P+K+G (gọi xe), T = P+G (vật), S = P+K (tuyệt chiêu)
+
+export interface Move {
+  name: string;
+  cmd: string;
+  height: Height;
+  startup: number;
+  active: number;
+  recovery: number;
+  damage: number;
+  reach: number;
+  /** nửa bề rộng vùng trúng; đòn vòng rộng hơn nên bắt được bước ngang */
+  width: number;
+  circular?: boolean;
+  onHit: number;
+  onGuard: number;
+  effect: Effect;
+  /** hiệu ứng khi trúng phản đòn, nếu khác bình thường */
+  counterEffect?: Effect;
+  /** quãng đường lao tới trong lúc ra đòn */
+  advance: number;
+  /** lực đẩy lùi đối thủ, mét/khung */
+  push: number;
+  /** đánh được đối thủ đang nằm */
+  ground?: boolean;
+  /** đang bay lên: đòn thấp đánh hụt */
+  hop?: boolean;
+  /** người đánh đang ngồi: đòn cao đánh hụt */
+  crouching?: boolean;
+  /** tuyệt chiêu: trúng người đang đứng thì chuyển sang màn kẹp cổ quật ngã */
+  scissor?: boolean;
+  super?: boolean;
+  /** trúng thì quấn đai vào cổ mà siết */
+  belt?: boolean;
+  /** trúng thì leo lên người đối thủ mà đánh; thủ không đỡ được, chỉ ngồi xuống hoặc né */
+  climb?: boolean;
+  /** trúng thì ôm đầu đối thủ mà lên gối */
+  clinch?: boolean;
+  /** đánh từ xa, không chạm vào người đối thủ */
+  ranged?: boolean;
+  throwDir?: 'front' | 'back';
+  next?: Partial<Record<Button, MoveId>>;
+}
+
+export type MoveId =
+  | 'jab' | 'cross' | 'finishP' | 'finishK' | 'elbow' | 'lowP' | 'upper'
+  | 'highK' | 'sideK' | 'spinK' | 'sweep' | 'flyK' | 'groundP' | 'throwF' | 'throwB' | 'scissor'
+  // binh khí của Tú Phố
+  | 'thrust' | 'slash' | 'chop' | 'lunge' | 'poke' | 'poleUp' | 'stomp' | 'poleSpin' | 'poleSweep' | 'rush' | 'ride'
+  // chưởng của Thầy Bảy
+  | 'palm' | 'palm2' | 'twinPalm' | 'qi' | 'choke' | 'zap'
+  // Muay Thái của Somchai
+  | 'roundK' | 'lowK' | 'teep' | 'backElbow' | 'clinch' | 'climb';
+
+const NARROW = 0.42;
+
+export const MOVES: Record<MoveId, Move> = {
+  jab: {
+    name: 'Đấm thẳng', cmd: 'P', height: 'high', startup: 11, active: 2, recovery: 14, damage: 10,
+    reach: 1.25, width: NARROW, onHit: 6, onGuard: 1, effect: 'stun', advance: 0.12, push: 0.018,
+    next: { P: 'cross' },
+  },
+  cross: {
+    name: 'Liên hoàn 2', cmd: 'P P', height: 'high', startup: 10, active: 2, recovery: 17, damage: 12,
+    reach: 1.35, width: NARROW, onHit: 5, onGuard: -2, effect: 'stun', advance: 0.18, push: 0.02,
+    next: { P: 'finishP', K: 'finishK' },
+  },
+  finishP: {
+    name: 'Chỏ kết', cmd: 'P P P', height: 'mid', startup: 14, active: 3, recovery: 21, damage: 18,
+    reach: 1.3, width: NARROW, onHit: 3, onGuard: -7, effect: 'knockdown', advance: 0.35, push: 0.04,
+  },
+  finishK: {
+    name: 'Đá vòng kết', cmd: 'P P K', height: 'high', startup: 15, active: 3, recovery: 23, damage: 24,
+    reach: 1.5, width: 1, circular: true, onHit: 0, onGuard: -9, effect: 'knockdown', advance: 0.15, push: 0.05,
+  },
+  elbow: {
+    name: 'Chỏ xông', cmd: '→ P', height: 'mid', startup: 14, active: 3, recovery: 18, damage: 19,
+    reach: 1.2, width: NARROW, onHit: 5, onGuard: -5, effect: 'stun', counterEffect: 'knockdown',
+    advance: 0.45, push: 0.028,
+  },
+  lowP: {
+    name: 'Đấm thấp', cmd: '↓ P', height: 'low', startup: 12, active: 2, recovery: 15, damage: 8,
+    reach: 1.2, width: NARROW, onHit: 4, onGuard: -4, effect: 'stun', advance: 0.05, push: 0.015, crouching: true,
+  },
+  upper: {
+    name: 'Móc lên', cmd: '↘ P', height: 'mid', startup: 17, active: 3, recovery: 25, damage: 18,
+    reach: 1.2, width: NARROW, onHit: 0, onGuard: -15, effect: 'launch', advance: 0.3, push: 0.014,
+  },
+  highK: {
+    name: 'Đá cao', cmd: 'K', height: 'high', startup: 16, active: 3, recovery: 22, damage: 26,
+    reach: 1.5, width: 1, circular: true, onHit: 0, onGuard: -8, effect: 'knockdown', advance: 0.1, push: 0.045,
+  },
+  sideK: {
+    name: 'Đá tống ngang', cmd: '→ K', height: 'mid', startup: 18, active: 3, recovery: 23, damage: 24,
+    reach: 1.7, width: NARROW, onHit: 0, onGuard: -10, effect: 'knockdown', advance: 0.35, push: 0.068,
+  },
+  spinK: {
+    name: 'Đá xoay sau', cmd: '← K', height: 'mid', startup: 21, active: 3, recovery: 24, damage: 26,
+    reach: 1.5, width: 1.1, circular: true, onHit: 0, onGuard: -11, effect: 'knockdown', advance: 0.15, push: 0.055,
+  },
+  sweep: {
+    name: 'Quét trụ', cmd: '↓ K', height: 'low', startup: 21, active: 3, recovery: 27, damage: 16,
+    reach: 1.4, width: 1.1, circular: true, onHit: 0, onGuard: -17, effect: 'knockdown', advance: 0.05, push: 0.012,
+    ground: true, crouching: true,
+  },
+  flyK: {
+    name: 'Đá bay', cmd: '↑ K', height: 'mid', startup: 27, active: 5, recovery: 27, damage: 36,
+    reach: 1.5, width: NARROW, onHit: 0, onGuard: -18, effect: 'knockdown', advance: 1.1, push: 0.05, hop: true,
+  },
+  groundP: {
+    name: 'Đấm bồi', cmd: '↓ P (địch nằm)', height: 'low', startup: 18, active: 3, recovery: 24, damage: 12,
+    reach: 1.7, width: 0.7, onHit: 0, onGuard: -8, effect: 'stun', advance: 0.4, push: 0, ground: true, crouching: true,
+  },
+  scissor: {
+    name: 'Tuyệt chiêu Kẹp cổ', cmd: 'P+K', height: 'high', startup: 24, active: 4, recovery: 34, damage: 60,
+    reach: 1.45, width: NARROW, onHit: 0, onGuard: -22, effect: 'knockdown', advance: 0.9, push: 0.04, hop: true, scissor: true, super: true,
+  },
+  thrust: {
+    name: 'Đâm thẳng', cmd: 'P', height: 'high', startup: 17, active: 2, recovery: 20, damage: 10,
+    reach: 1.9, width: 0.36, onHit: 2, onGuard: -6, effect: 'stun', advance: 0.1, push: 0.022, next: { P: 'slash' },
+  },
+  slash: {
+    name: 'Chém chéo', cmd: 'P P', height: 'mid', startup: 17, active: 3, recovery: 20, damage: 12,
+    reach: 1.85, width: 0.75, onHit: 3, onGuard: -10, effect: 'stun', advance: 0.2, push: 0.024, next: { P: 'chop' },
+  },
+  chop: {
+    name: 'Bổ dọc', cmd: 'P P P', height: 'mid', startup: 20, active: 3, recovery: 26, damage: 18,
+    reach: 1.95, width: 0.36, onHit: 0, onGuard: -13, effect: 'knockdown', advance: 0.25, push: 0.03,
+  },
+  lunge: {
+    name: 'Xốc tới', cmd: '→ P', height: 'mid', startup: 23, active: 3, recovery: 28, damage: 20,
+    reach: 2.05, width: 0.36, onHit: 0, onGuard: -14, effect: 'knockdown', advance: 0.5, push: 0.045,
+  },
+  poke: {
+    name: 'Chọc chân', cmd: '↓ P', height: 'low', startup: 18, active: 2, recovery: 21, damage: 8,
+    reach: 1.95, width: 0.36, onHit: 2, onGuard: -9, effect: 'stun', advance: 0.05, push: 0.016, crouching: true,
+  },
+  poleUp: {
+    name: 'Hất cán', cmd: '↘ P', height: 'mid', startup: 20, active: 3, recovery: 27, damage: 17,
+    reach: 1.65, width: 0.4, onHit: 0, onGuard: -17, effect: 'launch', advance: 0.2, push: 0.012,
+  },
+  stomp: {
+    name: 'Đạp bụng', cmd: 'K', height: 'mid', startup: 14, active: 3, recovery: 21, damage: 13,
+    reach: 1.3, width: NARROW, onHit: 3, onGuard: -8, effect: 'stun', counterEffect: 'knockdown', advance: 0.1, push: 0.036,
+  },
+  poleSpin: {
+    name: 'Quét vòng', cmd: '← K', height: 'mid', startup: 28, active: 4, recovery: 28, damage: 24,
+    reach: 1.95, width: 1.4, circular: true, onHit: 0, onGuard: -16, effect: 'knockdown', advance: 0.1, push: 0.05,
+  },
+  poleSweep: {
+    name: 'Quét gầm', cmd: '↓ K', height: 'low', startup: 25, active: 3, recovery: 29, damage: 14,
+    reach: 1.85, width: 1.2, circular: true, onHit: 0, onGuard: -19, effect: 'knockdown', advance: 0.05, push: 0.012, ground: true, crouching: true,
+  },
+  rush: {
+    name: 'Tuyệt chiêu Xông phố', cmd: 'P+K', height: 'mid', startup: 32, active: 5, recovery: 36, damage: 48,
+    reach: 2.15, width: 0.38, onHit: 0, onGuard: -24, effect: 'knockdown', advance: 1.7, push: 0.062, super: true,
+  },
+  ride: { // startup là lúc còn bị ngắt được; phần còn lại do Sim điều khiển
+    name: 'Tuyệt chiêu Gọi Exciter', cmd: 'P+K+G', height: 'mid', startup: 34, active: 1, recovery: 30, damage: 40,
+    reach: 0, width: 0.55, onHit: 0, onGuard: 0, effect: 'knockdown', advance: 0, push: 0.06, super: true,
+  },
+  palm: {
+    name: 'Chưởng trước', cmd: 'P', height: 'high', startup: 12, active: 2, recovery: 14, damage: 10,
+    reach: 1.25, width: NARROW, onHit: 5, onGuard: -1, effect: 'stun', advance: 0.1, push: 0.014, next: { P: 'palm2' },
+  },
+  palm2: {
+    name: 'Chưởng sau', cmd: 'P P', height: 'high', startup: 11, active: 2, recovery: 18, damage: 11,
+    reach: 1.3, width: NARROW, onHit: 5, onGuard: -4, effect: 'stun', advance: 0.18, push: 0.016, next: { P: 'twinPalm', K: 'finishK' },
+  },
+  twinPalm: {
+    name: 'Song chưởng', cmd: 'P P P', height: 'mid', startup: 16, active: 3, recovery: 25, damage: 18,
+    reach: 1.45, width: 0.4, onHit: 0, onGuard: -13, effect: 'knockdown', advance: 0.3, push: 0.038,
+  },
+  qi: {
+    name: 'Đẩy khí', cmd: '→ P', height: 'mid', startup: 23, active: 3, recovery: 27, damage: 15,
+    reach: 2.3, width: 0.42, onHit: 0, onGuard: -11, effect: 'stun', counterEffect: 'knockdown', advance: 0.05, push: 0.036, ranged: true,
+  },
+  choke: {
+    name: 'Tuyệt chiêu Siết đai', cmd: 'P+K', height: 'high', startup: 26, active: 4, recovery: 34, damage: 56,
+    reach: 1.75, width: NARROW, onHit: 0, onGuard: -22, effect: 'knockdown', advance: 0.35, push: 0.04, super: true, belt: true,
+  },
+  zap: { // startup là lúc còn bị ngắt được; phần còn lại do Sim điều khiển. damage là tổng cả lượt giật
+    name: 'Tuyệt chiêu Tam điện', cmd: 'P+K+G', height: 'mid', startup: 34, active: 1, recovery: 30, damage: 90,
+    reach: 0, width: 0.75, onHit: 0, onGuard: 0, effect: 'knockdown', advance: 0, push: 0.036, super: true,
+  },
+  roundK: {
+    name: 'Đá ống quyển', cmd: 'K', height: 'mid', startup: 17, active: 3, recovery: 23, damage: 19,
+    reach: 1.45, width: 0.55, onHit: 3, onGuard: -9, effect: 'stun', counterEffect: 'knockdown', advance: 0.15, push: 0.03,
+  },
+  lowK: {
+    name: 'Đá quét đùi', cmd: '↓ K', height: 'low', startup: 17, active: 3, recovery: 21, damage: 12,
+    reach: 1.35, width: 0.45, onHit: 3, onGuard: -11, effect: 'stun', advance: 0.12, push: 0.012,
+  },
+  teep: {
+    name: 'Đạp teep', cmd: '→ K', height: 'mid', startup: 15, active: 3, recovery: 22, damage: 13,
+    reach: 1.55, width: NARROW, onHit: 1, onGuard: -8, effect: 'stun', counterEffect: 'knockdown', advance: 0.12, push: 0.048,
+  },
+  backElbow: {
+    name: 'Chỏ xoay', cmd: '← K', height: 'high', startup: 21, active: 3, recovery: 26, damage: 26,
+    reach: 1.2, width: 0.9, circular: true, onHit: 0, onGuard: -13, effect: 'knockdown', advance: 0.35, push: 0.035,
+  },
+  clinch: { // damage là tổng cả loạt gối
+    name: 'Tuyệt chiêu Ôm đầu lên gối', cmd: 'P+K', height: 'high', startup: 22, active: 4, recovery: 30, damage: 58,
+    reach: 1.15, width: NARROW, onHit: 0, onGuard: -18, effect: 'knockdown', advance: 1.1, push: 0.04, super: true, clinch: true,
+  },
+  climb: { // damage là tổng cả loạt chỏ
+    name: 'Tuyệt chiêu Mưa chỏ', cmd: 'P+K+G', height: 'high', startup: 30, active: 5, recovery: 36, damage: 80,
+    reach: 1.05, width: NARROW, onHit: 0, onGuard: 0, effect: 'knockdown', advance: 1.3, push: 0.035, super: true, climb: true,
+  },
+  throwF: {
+    name: 'Quật trước', cmd: 'P+G', height: 'high', startup: 10, active: 1, recovery: 24, damage: 40,
+    reach: 1.1, width: 0.5, onHit: 0, onGuard: 0, effect: 'knockdown', advance: 0.12, push: 0, throwDir: 'front',
+  },
+  throwB: {
+    name: 'Quăng qua đầu', cmd: '← P+G', height: 'high', startup: 10, active: 1, recovery: 24, damage: 34,
+    reach: 1.1, width: 0.5, onHit: 0, onGuard: 0, effect: 'knockdown', advance: 0.12, push: 0, throwDir: 'back',
+  },
+};
+
+export const total = (m: Move) => m.startup + m.active - 1 + m.recovery;
