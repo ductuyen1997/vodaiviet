@@ -289,15 +289,15 @@ export const puff = () => paint(128, 128, c => {
 });
 
 /** áo thun đường phố: cổ tròn, chữ PHỐ lớn trước ngực và sau lưng */
-export function tee(base: string, ink: string, skin: string, shade: HTMLCanvasElement) {
+export function tee(base: string, ink: string, skin: string, shade: HTMLCanvasElement, [big, small]: [string, string] = ['PHỐ', 'KHÔNG NGÁN AI']) {
   return paint(1024, 1024, (c, w, h) => {
     c.fillStyle = base; c.fillRect(0, 0, w, h);
     c.globalCompositeOperation = 'multiply'; c.drawImage(shade, 0, 0, w, h); c.globalCompositeOperation = 'source-over';
     c.fillStyle = skin; c.beginPath(); c.ellipse(512, 0, 150, 120, 0, 0, 7); c.fill();
     c.strokeStyle = 'rgba(0,0,0,.55)'; c.lineWidth = 26; c.stroke(); c.strokeStyle = ink; c.lineWidth = 5; c.stroke();
     const print = (x: number) => {
-      c.save(); c.translate(x, 430); c.rotate(-0.07); c.textAlign = 'center'; c.fillStyle = ink; c.font = '128px Bungee, sans-serif'; c.scale(0.8, 1.25); c.fillText('PHỐ', 0, 40);
-      c.restore(); c.fillStyle = '#e23b2a'; c.fillRect(x - 100, 500, 200, 13); c.fillStyle = ink; c.font = '700 30px "Be Vietnam Pro", sans-serif'; c.textAlign = 'center'; c.fillText('KHÔNG NGÁN AI', x, 556);
+      c.save(); c.translate(x, 430); c.rotate(-0.07); c.textAlign = 'center'; c.fillStyle = ink; c.font = '128px Bungee, sans-serif'; c.scale(0.8, 1.25); c.fillText(big, 0, 40, 330);
+      c.restore(); c.fillStyle = '#e23b2a'; c.fillRect(x - 100, 500, 200, 13); c.fillStyle = ink; c.font = '700 30px "Be Vietnam Pro", sans-serif'; c.textAlign = 'center'; c.fillText(small, x, 556);
     };
     print(512); print(0); print(w);
     overlay(c, GRIT, w, h, 1.5, 0.16);
@@ -319,7 +319,7 @@ export const jeans = (base: string, skin: string) => paint(512, 1024, (c, w, h) 
 });
 
 /** thân trần vạm vỡ, sau lưng có hình xăm kiểu bùa Thái (hoa văn tự vẽ) */
-export const torso = (skin: string) => paint(1024, 1024, (c, w, h) => {
+export const torso = (skin: string, art: 'yantra' | 'wings' = 'yantra') => paint(1024, 1024, (c, w, h) => {
   c.fillStyle = skin; c.fillRect(0, 0, w, h); overlay(c, GRIT, w, h, 1.5, 0.1);
   const Y = (y: number) => ((0.585 - y) / 0.755) * h;
   const blob = (x: number, y: number, rx: number, ry: number, col: string, a: number) => { c.save(); c.translate(x, y); c.scale(rx, ry); const g = c.createRadialGradient(0, 0, 0, 0, 0, 1); g.addColorStop(0, col); g.addColorStop(1, 'rgba(0,0,0,0)'); c.globalAlpha = a; c.fillStyle = g; c.beginPath(); c.arc(0, 0, 1, 0, 7); c.fill(); c.restore(); };
@@ -333,6 +333,7 @@ export const torso = (skin: string) => paint(1024, 1024, (c, w, h) => {
     for (const i of [0, 1, 2]) line([[512 + s * (168 - i * 12), Y(0.27 - i * 0.035)], [512 + s * (128 - i * 10), Y(0.25 - i * 0.035)]], 7, 0.35);
   }
   line([[512, Y(0.42)], [512, Y(0.08)]], 10, 0.55); for (const y of [0.24, 0.185, 0.13]) line([[448, Y(y)], [576, Y(y)]], 7, 0.45); blob(512, Y(0.105), 9, 11, '#4a1c10', 0.9);
+  if (art === 'wings') return wings(c, w, Y);
   // lưng: tháp nhiều tầng, vòng tròn và các hàng chữ cách điệu
   for (const X of [0, w]) {
     line([[X, Y(0.46)], [X, Y(0.1)]], 12, 0.4);
@@ -341,6 +342,59 @@ export const torso = (skin: string) => paint(1024, 1024, (c, w, h) => {
     for (let r = 0; r < 4; r++) for (let i = -5; i <= 5; i++) { const x = X + i * 18, y = Y(0.32) + r * 24; c.beginPath(); c.arc(x, y, 5, (i * 7 + r) % 6, ((i * 7 + r) % 6) + 4.4); c.lineTo(x + 6, y + 8); c.stroke(); }
     for (const r of [44, 34, 14]) { c.beginPath(); c.arc(X, Y(0.2), r, 0, 7); c.stroke(); } for (let i = 0; i < 8; i++) { const a = i * 0.785; c.beginPath(); c.moveTo(X + Math.cos(a) * 14, Y(0.2) + Math.sin(a) * 14); c.lineTo(X + Math.cos(a) * 44, Y(0.2) + Math.sin(a) * 44); c.stroke(); }
   }
+});
+
+const INK = '#22303a';
+/** cụm mây xoắn, một nét quen của hình xăm phương Đông */
+function swirl(c: CanvasRenderingContext2D, x: number, y: number, r: number, dir: number, sy = 1) {
+  c.save(); c.translate(x, y); c.scale(dir, sy);
+  c.beginPath(); for (let i = 0; i <= 34; i++) { const a = i * 0.32, d = r * (1 - i / 38); c.lineTo(Math.cos(a) * d, Math.sin(a) * d); } c.stroke();
+  c.beginPath(); c.moveTo(r, 0); c.quadraticCurveTo(r * 1.5, r * 0.9, r * 2.3, r * 0.75); c.quadraticCurveTo(r * 1.5, r * 1.5, r * 0.2, r * 1.02); c.fill();
+  c.restore();
+}
+/** đại bàng xòe cánh kín ngực, mây xoắn ở bụng và lưng (họa tiết tự vẽ) */
+function wings(c: CanvasRenderingContext2D, w: number, Y: (y: number) => number) {
+  c.save(); c.strokeStyle = c.fillStyle = INK; c.lineCap = c.lineJoin = 'round';
+  const feather = (x: number, y: number, a: number, len: number, wide: number, alpha: number) => {
+    c.save(); c.translate(x, y); c.rotate(a); c.globalAlpha = alpha;
+    c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(len * 0.5, -wide, len, 0); c.quadraticCurveTo(len * 0.5, wide, 0, 0); c.fill();
+    c.globalAlpha = 0.85; c.lineWidth = 2.5; c.stroke(); c.strokeStyle = 'rgba(225,190,160,.55)'; c.lineWidth = 2; c.beginPath(); c.moveTo(len * 0.12, 0); c.lineTo(len * 0.92, 0); c.stroke(); c.restore();
+  };
+  const bird = (X: number) => {
+    for (const s of [-1, 1]) {
+      c.save(); c.translate(X, 0); c.scale(s, 1);
+      // ba lớp lông, từ dài ở dưới tới ngắn sát vai
+      for (const [n, len, wide, drop, al] of [[11, 150, 15, 0, 0.5], [10, 100, 13, -8, 0.62], [9, 58, 11, -16, 0.75]] as const)
+        for (let i = 0; i < n; i++) { const u = i / (n - 1); feather(26 + u * 165, Y(0.345 + 0.115 * Math.sin(u * 1.75)) + drop, 1.45 - u * 1.15, len * (0.8 + 0.35 * u), wide, al); }
+      c.globalAlpha = 0.85; c.lineWidth = 11; c.beginPath(); for (let i = 0; i <= 20; i++) { const u = i / 20; c.lineTo(20 + u * 178, Y(0.352 + 0.115 * Math.sin(u * 1.75)) - 20); } c.stroke();
+      c.restore();
+    }
+    // mình, đầu quay ngang, đuôi xòe xuống bụng
+    c.globalAlpha = 0.78; c.beginPath(); c.ellipse(X, Y(0.315), 27, 68, 0, 0, 7); c.fill();
+    c.beginPath(); c.arc(X - 4, Y(0.378), 20, 0, 7); c.fill(); c.beginPath(); c.moveTo(X - 18, Y(0.392)); c.quadraticCurveTo(X - 50, Y(0.385), X - 44, Y(0.358)); c.quadraticCurveTo(X - 32, Y(0.368), X - 14, Y(0.366)); c.fill();
+    c.fillStyle = '#d8b48e'; c.beginPath(); c.arc(X - 11, Y(0.383), 4, 0, 7); c.fill(); c.fillStyle = INK;
+    c.strokeStyle = 'rgba(225,190,160,.5)'; c.lineWidth = 3; for (let r = 0; r < 5; r++) for (let i = -1; i <= 1; i++) { c.beginPath(); c.arc(X + i * 15, Y(0.35 - r * 0.018), 8, 0.2, 2.9); c.stroke(); } c.strokeStyle = INK;
+    for (let i = -3; i <= 3; i++) feather(X + i * 5, Y(0.275), Math.PI / 2 - i * 0.2, 118 - Math.abs(i) * 10, 12, 0.6);
+  };
+  bird(512);
+  for (const X of [0, w]) bird(X);
+  c.globalAlpha = 0.72; c.lineWidth = 6;
+  for (const X of [0, 512, w]) for (const s of [-1, 1]) for (const [x, y, r] of [[84, 0.215, 27], [44, 0.13, 25], [104, 0.14, 27], [150, 0.2, 27], [168, 0.125, 26], [212, 0.2, 26], [222, 0.12, 25], [216, 0.275, 25], [60, 0.065, 24], [128, 0.065, 25], [196, 0.062, 25]]) swirl(c, X + s * x, Y(y), r, s, 1.4);
+  c.restore();
+}
+/** cánh tay xăm kín từ vai tới cổ tay: mây xoắn, sóng, hoa cúc */
+export const sleeve = (skin: string) => paint(512, 1024, (c, w, h) => {
+  c.fillStyle = skin; c.fillRect(0, 0, w, h); overlay(c, GRIT, w, h, 1.5, 0.1);
+  c.strokeStyle = c.fillStyle = INK; c.lineCap = 'round';
+  c.globalAlpha = 0.3; c.fillRect(0, 0, w, h - 150); c.globalAlpha = 0.78; c.lineWidth = 6;
+  const r = rng(41);
+  for (let y = 34, row = 0; y < 850; y += 66, row++) for (let x = (row & 1) * 46; x <= w; x += 92) swirl(c, x, y, 25 + r() * 8, r() > 0.5 ? 1 : -1, 1.25);
+  for (const [X, Y0] of [[128, 230], [390, 420], [150, 620], [400, 790]]) for (const X1 of [X - w, X, X + w]) {
+    c.globalAlpha = 1; c.fillStyle = skin; c.beginPath(); c.ellipse(X1, Y0, 56, 68, 0, 0, 7); c.fill(); c.globalAlpha = 0.8; c.fillStyle = INK; c.lineWidth = 3;
+    for (const [n, a, b] of [[14, 36, 16], [10, 20, 12]]) for (let i = 0; i < n; i++) { const t = (i / n) * 6.2832; c.beginPath(); c.ellipse(X1 + Math.cos(t) * a, Y0 + Math.sin(t) * a * 1.25, b, 6, Math.atan2(Math.sin(t) * 1.25, Math.cos(t)), 0, 7); c.stroke(); }
+    c.beginPath(); c.arc(X1, Y0, 9, 0, 7); c.fill();
+  }
+  c.globalAlpha = 0.8; c.lineWidth = 7; for (const y of [872, 888]) { c.beginPath(); for (let x = 0; x <= w; x += 8) c.lineTo(x, y + Math.sin((x / w) * 6.2832 * 6) * 6); c.stroke(); }
 });
 
 /** cạp quần đấu bằng sa tanh, chữ MUAY THAI phía trước */

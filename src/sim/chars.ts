@@ -1,10 +1,11 @@
 /** Danh sách võ sĩ và lệnh nào ra đòn nào. */
 import type { MoveId } from './moves';
 
-export type CharId = 'lam' | 'som' | 'tu' | 'bay';
+export type CharId = 'lam' | 'som' | 'tu' | 'bay' | 'kha';
 /** u ↑, d ↓, f →, b ←; S = P+K, G = P khi địch nằm; X = P+K+G, không phải ai cũng có */
 type Cmd = 'P' | 'dP' | 'fP' | 'dfP' | 'K' | 'uK' | 'dK' | 'fK' | 'bK' | 'S' | 'T' | 'bT' | 'G';
-export type MoveSet = Record<Cmd, MoveId> & { X?: MoveId };
+/** bfP = ←, → rồi P */
+export type MoveSet = Record<Cmd, MoveId> & { X?: MoveId; bfP?: MoveId };
 
 const VOVINAM: MoveSet = {
   P: 'jab', dP: 'lowP', fP: 'elbow', dfP: 'upper', K: 'highK', uK: 'flyK', dK: 'sweep', fK: 'sideK', bK: 'spinK',
@@ -15,10 +16,14 @@ export interface Character {
   id: CharId; name: string; style: string; about: string; set: MoveSet;
   /** cầm binh khí dài */
   pole?: boolean;
+  /** bộ đòn lúc tay không, sau khi đã phóng binh khí đi */
+  bare?: MoveSet;
   /** đánh bằng lòng bàn tay */
   palm?: boolean;
   /** võ sĩ Muay Thái */
   muay?: boolean;
+  /** dân chơi múa quạt */
+  dance?: boolean;
   /** thang 1–5, hiện trên bảng chọn */
   stats: { speed: number; power: number; reach: number };
 }
@@ -30,12 +35,17 @@ export const CHARS: Record<CharId, Character> = {
     set: { ...VOVINAM, K: 'roundK', dK: 'lowK', fK: 'teep', bK: 'backElbow', S: 'clinch', X: 'climb' },
   },
   tu: {
-    id: 'tu', name: 'Tú Phố', style: 'Dao phóng lợn', about: 'Đánh rất xa nhưng ra đòn chậm, kỵ bị áp sát. Gọi được bạn chạy Exciter.', pole: true, stats: { speed: 2, power: 4, reach: 5 },
-    set: { ...VOVINAM, P: 'thrust', dP: 'poke', fP: 'lunge', dfP: 'poleUp', K: 'stomp', dK: 'poleSweep', bK: 'poleSpin', S: 'rush', X: 'ride' },
+    id: 'tu', name: 'Tú Phố', style: 'Dao phóng lợn', about: 'Đánh rất xa nhưng chậm, kỵ áp sát. Phóng dao rồi phải đi nhặt. Gọi bạn chạy Exciter.', pole: true, stats: { speed: 2, power: 4, reach: 5 },
+    set: { ...VOVINAM, P: 'thrust', dP: 'poke', fP: 'lunge', dfP: 'poleUp', K: 'stomp', dK: 'poleSweep', bK: 'poleSpin', S: 'rush', X: 'ride', bfP: 'hurl' },
+    bare: { ...VOVINAM, K: 'stomp', S: 'spinK' },
   },
   bay: {
     id: 'bay', name: 'Thầy Bảy', style: 'Nam Huỳnh Đạo', about: 'Siết đai, gọi đồ đệ cùng giật điện. Đánh vào lúc Thầy thủ là bị giật ngược.', palm: true, stats: { speed: 3, power: 5, reach: 4 },
     set: { ...VOVINAM, P: 'palm', fP: 'qi', S: 'choke', X: 'zap' },
+  },
+  kha: {
+    id: 'kha', name: 'Khá Bảnh', style: 'Múa quạt', about: 'Tay quạt vù vù, chộp đầu nhét tỏi vào miệng. Múa ta lăng tà lăng gọi đệ ném chai.', dance: true, stats: { speed: 4, power: 3, reach: 3 },
+    set: { ...VOVINAM, fP: 'fanSlap', K: 'stomp', fK: 'teep', S: 'garlic', X: 'fan' },
   },
 };
 export const CHAR_IDS = Object.keys(CHARS) as CharId[];

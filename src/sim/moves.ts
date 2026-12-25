@@ -43,6 +43,10 @@ export interface Move {
   climb?: boolean;
   /** trúng thì ôm đầu đối thủ mà lên gối */
   clinch?: boolean;
+  /** trúng thì chộp đầu, nhét tỏi vào miệng đối thủ */
+  garlic?: boolean;
+  /** phóng binh khí đi: trúng hay không do cây dao đang bay quyết định */
+  hurl?: boolean;
   /** đánh từ xa, không chạm vào người đối thủ */
   ranged?: boolean;
   throwDir?: 'front' | 'back';
@@ -53,11 +57,13 @@ export type MoveId =
   | 'jab' | 'cross' | 'finishP' | 'finishK' | 'elbow' | 'lowP' | 'upper'
   | 'highK' | 'sideK' | 'spinK' | 'sweep' | 'flyK' | 'groundP' | 'throwF' | 'throwB' | 'scissor'
   // binh khí của Tú Phố
-  | 'thrust' | 'slash' | 'chop' | 'lunge' | 'poke' | 'poleUp' | 'stomp' | 'poleSpin' | 'poleSweep' | 'rush' | 'ride'
+  | 'thrust' | 'slash' | 'chop' | 'lunge' | 'poke' | 'poleUp' | 'stomp' | 'poleSpin' | 'poleSweep' | 'rush' | 'ride' | 'hurl'
   // chưởng của Thầy Bảy
   | 'palm' | 'palm2' | 'twinPalm' | 'qi' | 'choke' | 'zap'
   // Muay Thái của Somchai
-  | 'roundK' | 'lowK' | 'teep' | 'backElbow' | 'clinch' | 'climb';
+  | 'roundK' | 'lowK' | 'teep' | 'backElbow' | 'clinch' | 'climb'
+  // múa quạt và củ tỏi của Khá Bảnh
+  | 'fanSlap' | 'garlic' | 'fan';
 
 const NARROW = 0.42;
 
@@ -158,6 +164,10 @@ export const MOVES: Record<MoveId, Move> = {
     name: 'Quét gầm', cmd: '↓ K', height: 'low', startup: 25, active: 3, recovery: 29, damage: 14,
     reach: 1.85, width: 1.2, circular: true, onHit: 0, onGuard: -19, effect: 'knockdown', advance: 0.05, push: 0.012, ground: true, crouching: true,
   },
+  hurl: { // startup là lúc dao rời tay; reach chỉ để máy biết đòn này tới rất xa
+    name: 'Tuyệt chiêu Phóng lợn', cmd: '← → P', height: 'high', startup: 24, active: 1, recovery: 24, damage: 52,
+    reach: 9, width: 0.38, onHit: 0, onGuard: -10, effect: 'knockdown', advance: 0.15, push: 0.05, super: true, ranged: true, hurl: true,
+  },
   rush: {
     name: 'Tuyệt chiêu Xông phố', cmd: 'P+K', height: 'mid', startup: 32, active: 5, recovery: 36, damage: 48,
     reach: 2.15, width: 0.38, onHit: 0, onGuard: -24, effect: 'knockdown', advance: 1.7, push: 0.062, super: true,
@@ -213,6 +223,18 @@ export const MOVES: Record<MoveId, Move> = {
   climb: { // damage là tổng cả loạt chỏ
     name: 'Tuyệt chiêu Mưa chỏ', cmd: 'P+K+G', height: 'high', startup: 30, active: 5, recovery: 36, damage: 80,
     reach: 1.05, width: NARROW, onHit: 0, onGuard: 0, effect: 'knockdown', advance: 1.3, push: 0.035, super: true, climb: true,
+  },
+  fanSlap: {
+    name: 'Tát quạt', cmd: '→ P', height: 'mid', startup: 17, active: 3, recovery: 23, damage: 13,
+    reach: 1.25, width: 0.7, onHit: 2, onGuard: -9, effect: 'stun', counterEffect: 'knockdown', advance: 0.4, push: 0.028,
+  },
+  garlic: { // damage là tổng ba nhát tọng và cú ngã
+    name: 'Tuyệt chiêu Nhét tỏi', cmd: 'P+K', height: 'high', startup: 22, active: 4, recovery: 32, damage: 50,
+    reach: 1.2, width: NARROW, onHit: 0, onGuard: -19, effect: 'knockdown', advance: 1.05, push: 0.03, super: true, garlic: true,
+  },
+  fan: { // startup là lúc còn bị ngắt được; phần còn lại do Sim điều khiển. width là tầm trúng của chai
+    name: 'Tuyệt chiêu Ta lăng tà lăng', cmd: 'P+K+G', height: 'mid', startup: 34, active: 1, recovery: 30, damage: 84,
+    reach: 0, width: 0.42, onHit: 0, onGuard: 0, effect: 'knockdown', advance: 0, push: 0.045, super: true,
   },
   throwF: {
     name: 'Quật trước', cmd: 'P+G', height: 'high', startup: 10, active: 1, recovery: 24, damage: 40,

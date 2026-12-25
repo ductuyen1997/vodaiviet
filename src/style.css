@@ -95,7 +95,7 @@ td:last-child { text-align: right; }
 .role { padding: 6px 14px; background: rgb(31 19 16 / .8); border-bottom: 4px solid transparent; }
 .role span { display: block; font-size: 14px; } .role b { font: 400 22px/1.4 var(--display); }
 .role:last-child { text-align: right; } .role.now { border-color: var(--vang); color: var(--vang); }
-.list.cards { display: grid; grid-template-columns: repeat(4, minmax(0, 250px)) 110px; gap: 10px; width: 100%; justify-content: center; margin-top: 34vh; }
+.list.cards { display: grid; grid-template-columns: repeat(5, minmax(0, 230px)) 96px; gap: 10px; width: 100%; justify-content: center; margin-top: 34vh; }
 .list .card { min-width: 0; width: 100%; display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; background: rgb(48 30 25 / .95); font: 500 14px/1.45 var(--text); border-top: 5px solid #6b4a3d; }
 .card strong { font: 400 23px/1.3 var(--display); } .card em { font-style: normal; font-weight: 700; color: var(--vang); }
 .card .about { min-height: 2.9em; margin-bottom: 4px; }

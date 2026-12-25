@@ -1,8 +1,27 @@
 /** Âm thanh tổng hợp bằng WebAudio, không cần tệp ngoài. */
+import { Music } from './music';
+import type { TrackId } from './score';
 import type { Sim } from './sim/sim';
 
 let ctx: AudioContext | null = null, out: GainNode, noise: AudioBuffer;
 export let muted = false;
+
+const STORE = 'vo-dai-viet:music';
+export let musicOn = true;
+try { musicOn = localStorage.getItem(STORE) !== '0'; } catch { /* chế độ riêng tư */ }
+export function toggleMusic() {
+  musicOn = !musicOn;
+  try { localStorage.setItem(STORE, musicOn ? '1' : '0'); } catch { /* chỉ giữ trong phiên này */ }
+}
+let band: Music | null = null;
+/** nhạc nền; gọi mỗi khung hình. quiet = nhỏ lại khi tạm dừng */
+export function music(track: TrackId, tense: boolean, quiet: boolean) {
+  if (!ctx || ctx.state !== 'running') return;
+  band ??= new Music(ctx, out, noise);
+  band.update(track, tense, !musicOn ? 0 : quiet ? 0.4 : 1);
+}
+/** rời thẻ trình duyệt thì im hẳn, quay lại thì chơi tiếp */
+document.addEventListener('visibilitychange', () => { if (ctx) void (document.hidden ? ctx.suspend() : ctx.resume()); });
 
 /** trình duyệt chỉ cho phát tiếng sau khi người chơi bấm phím hoặc chuột */
 export function unlock() {
@@ -49,6 +68,16 @@ export function play(sim: Sim) {
       case 'grab': hiss(700, 1, 0.09, 0.3, 350); break;
       case 'super': hiss(400, 0.8, 0.5, 0.45, 3200); tone(70, 210, 0.5, 0.5, 'triangle'); drum(0.02); drum(0.5, 0.6); break;
       case 'pound': tone(e.last ? 150 : 210, 48, e.last ? 0.24 : 0.1, e.last ? 0.95 : 0.6); hiss(e.last ? 1800 : 2800, 0.7, e.last ? 0.12 : 0.05, 0.5, 500); break;
+      case 'spear':
+        if (e.what === 'throw') { hiss(900, 1.2, 0.3, 0.5, 3600); tone(300, 620, 0.16, 0.14, 'triangle'); }
+        else if (e.what === 'pick') { tone(1250, 1180, 0.14, 0.14, 'triangle'); hiss(3000, 2, 0.06, 0.2, 1800); }
+        else { for (const [f, d] of e.what === 'stick' ? [[1650, 0], [1480, 0.05]] : [[1900, 0], [1500, 0.09], [2100, 0.16]]) tone(f, f * 0.97, 0.18, 0.13, 'triangle', d); if (e.what === 'stick') tone(170, 60, 0.1, 0.6); }
+        break;
+      case 'garlic':
+        if (e.what === 'jam') { tone(210, 70, 0.12, 0.6); hiss(1700, 1.6, 0.09, 0.5, 600); hiss(900, 3, 0.12, 0.3, 500, 'bandpass', 0.09); }
+        else if (e.what === 'cough') { hiss(850, 2.2, 0.1, 0.5, 420); tone(230, 130, 0.09, 0.25, 'sawtooth'); hiss(700, 2.2, 0.12, 0.4, 360, 'bandpass', 0.13); }
+        else { hiss(1300, 1, 0.22, 0.6, 300); tone(300, 90, 0.2, 0.3, 'sawtooth'); }
+        break;
       case 'choke':
         if (e.what === 'beat') { hiss(700, 3, 0.16, 0.3, 1500); tone(170, 120, 0.12, 0.2, 'triangle'); }
         else hiss(900, 1.2, 0.4, 0.4, 3600);
@@ -59,6 +88,12 @@ export function play(sim: Sim) {
         else if (e.what === 'charge') { tone(70, 640, 0.7, 0.16, 'sawtooth'); hiss(1800, 2, 0.7, 0.2, 7000); }
         else if (e.what === 'lock') tone(880, 1300, 0.12, 0.18, 'square');
         else hiss(6000, 0.8, 0.3, 0.45, 900);
+        break;
+      case 'crew':
+        if (e.what === 'call') for (let i = 0; i < 12; i++) { drum(i * 0.25, i % 2 ? 0.35 : 0.65); hiss(700, 1.4, 0.12, 0.2, 2200, 'bandpass', i * 0.25 + 0.12); }
+        else if (e.what === 'smash' || e.what === 'break') { hiss(5200, 0.7, 0.35, 0.6, 7500, 'highpass'); for (const [f, d] of [[3100, 0], [4300, 0.03], [2500, 0.07], [5200, 0.11], [3700, 0.16]]) tone(f, f * 0.96, 0.16, 0.12, 'triangle', d); }
+        else if (e.what === 'lock') tone(880, 1300, 0.12, 0.18, 'square');
+        else if (e.what === 'throw') hiss(700, 1.4, 0.3, 0.35, 2800);
         break;
       case 'zap':
         if (e.what === 'beat') { tone(122, 96, 0.17, 0.2, 'sawtooth'); tone(61, 52, 0.17, 0.16, 'square'); hiss(5200, 1.5, 0.15, 0.4, 3000); }

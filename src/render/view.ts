@@ -1,7 +1,7 @@
 /** Dựng cảnh, camera bám hai võ sĩ, tia lửa và bụi. Chỉ đọc trạng thái trận đấu, không sửa. */
 import * as THREE from 'three';
-import { CHOKE, CLIMB, CLINCH, SCISSOR, SQUAD, ZAP, type Sim } from '../sim/sim';
-import type { CharId } from '../sim/chars';
+import { CHOKE, CLIMB, CLINCH, CREW, GARLIC, SCISSOR, SPEAR, SQUAD, ZAP, type Sim } from '../sim/sim';
+import { CHARS, type CharId } from '../sim/chars';
 import { Rig, type Look } from './rig';
 import { Stage } from './stage';
 import { MOVES, type MoveId } from '../sim/moves';
@@ -9,7 +9,8 @@ import { Post } from './post';
 import { BikeModel } from './bike';
 import { Bolts } from './bolts';
 import { Belt } from './belt';
-import { disciple } from './poses';
+import { disciple, henchman } from './poses';
+import { buildBottle, buildGarlic } from './props';
 import { puff, star, tex } from './textures';
 
 /** mỗi võ sĩ hai bộ màu; bộ thứ hai dùng khi hai bên chọn trùng người */
@@ -30,7 +31,13 @@ const LOOKS: Record<CharId, [Look, Look]> = {
     { suit: '#d99a1c', trim: '#2a1a14', belt: '#b01c1c', badge: '#f4ead0', skin: '#c98f66', hair: '#e6e2da', bun: false, elder: true, back: ['NAM HUỲNH', 'ĐẠO'] },
     { suit: '#26242a', trim: '#e0a52c', belt: '#e0a52c', badge: '#f0c030', skin: '#c98f66', hair: '#e6e2da', bun: false, elder: true, back: ['NAM HUỲNH', 'ĐẠO'] },
   ],
+  kha: [
+    { suit: '#eeeae0', trim: '#222222', belt: '#b3271d', badge: '#f0c030', skin: '#dba57c', hair: '#15100e', bun: false, dance: true, street: { tee: '#f1ede2', ink: '#b3221a', jeans: '#23252c', top: '#4a2c20', unarmed: true, shirtless: true, mullet: true, chain: '#d9dce0' } },
+    { suit: '#5a1a6a', trim: '#222222', belt: '#b3271d', badge: '#f0c030', skin: '#dba57c', hair: '#15100e', bun: false, dance: true, street: { tee: '#6a2383', ink: '#f6d04a', jeans: '#e8e4da', top: '#b98a4a', unarmed: true, shirtless: true, mullet: true, chain: '#f0bb3c' } },
+  ],
 };
+/** đệ của Khá Bảnh */
+const HENCHMAN: Look = { suit: '#1c1c20', trim: '#222222', belt: '#b3271d', badge: '#f0c030', skin: '#c98f68', hair: '#1a1210', bun: false, street: { tee: '#1f2126', ink: '#f2c12e', jeans: '#5b7ba6', top: '#c9682c', unarmed: true, print: ['ĐỆ', 'CÓ EM ĐÂY ANH'] } };
 
 /** hai đồ đệ của Thầy Bảy */
 const PUPILS: [Look, Look] = [
@@ -43,8 +50,8 @@ export type Quality = 0 | 1 | 2;
 const LIMB: Record<MoveId, 'lh' | 'rh' | 'lf' | 'rf' | 'wp'> = {
   jab: 'lh', cross: 'rh', finishP: 'lh', finishK: 'rf', elbow: 'rh', lowP: 'lh', upper: 'rh', highK: 'rf', sideK: 'lf', spinK: 'rf',
   sweep: 'rf', flyK: 'lf', groundP: 'rh', throwF: 'rh', throwB: 'rh', scissor: 'lf',
-  thrust: 'wp', slash: 'wp', chop: 'wp', lunge: 'wp', poke: 'wp', poleUp: 'wp', poleSpin: 'wp', poleSweep: 'wp', rush: 'wp', ride: 'wp', stomp: 'rf',
-  palm: 'lh', palm2: 'rh', twinPalm: 'rh', qi: 'rh', zap: 'rh', choke: 'rh', roundK: 'rf', lowK: 'rf', teep: 'lf', backElbow: 'rh', clinch: 'rh', climb: 'rh',
+  thrust: 'wp', slash: 'wp', chop: 'wp', lunge: 'wp', poke: 'wp', poleUp: 'wp', poleSpin: 'wp', poleSweep: 'wp', rush: 'wp', hurl: 'rh', ride: 'wp', stomp: 'rf',
+  palm: 'lh', palm2: 'rh', twinPalm: 'rh', qi: 'rh', zap: 'rh', choke: 'rh', roundK: 'rf', lowK: 'rf', teep: 'lf', backElbow: 'rh', clinch: 'rh', climb: 'rh', fanSlap: 'rh', garlic: 'rh', fan: 'rh',
 };
 
 /** vệt sáng theo tay chân */
@@ -78,6 +85,9 @@ class Trail {
 
 interface Bit { mesh: THREE.Mesh; vx: number; vy: number; vz: number; life: number; max: number; size: number; grav: number }
 
+const UP = new THREE.Vector3(0, 1, 0);
+/** cuống tỏi quay ra ngoài miệng */
+const LAY = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));
 export class View {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -96,7 +106,11 @@ export class View {
   private bolts = new Bolts();
   private glow = new THREE.PointLight(0x86b8ff, 0, 12, 1.4);
   private belts = [new Belt(), new Belt()];
+  private stuck = [buildGarlic(), buildGarlic()];
+  /** vòng sáng quanh cây dao đang nằm chờ nhặt */
+  private halos = [0, 1].map(() => new THREE.Mesh(new THREE.RingGeometry(0.4, 0.46, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xf2c12e, transparent: true, depthWrite: false })));
   private pupils: [Rig, Rig] | null = null;
+  private crew: { rig: Rig; whole: THREE.Group; broken: THREE.Group; fly: THREE.Group; mark: THREE.Mesh } | null = null;
   private boltT = 0;
   private dark = 0;
   private soot = [0, 0];
@@ -129,7 +143,9 @@ export class View {
       const hot = i < 6, s = new THREE.Sprite(new THREE.SpriteMaterial({ map: hot ? flash : smoke, transparent: true, depthWrite: false, blending: hot ? THREE.AdditiveBlending : THREE.NormalBlending }));
       s.visible = false; this.scene.add(s); this.sprites.push({ s, hot, life: 0, max: 1, size: 1, vx: 0, vz: 0, vy: 0 });
     }
-    this.scene.add(this.bolts.mesh, this.glow, this.belts[0].mesh, this.belts[1].mesh);
+    this.scene.add(this.bolts.mesh, this.glow, this.belts[0].mesh, this.belts[1].mesh, ...this.stuck, ...this.halos);
+    for (const h of this.halos) h.visible = false;
+    for (const g of this.stuck) { g.visible = false; g.scale.setScalar(0.68); }
     this.trails.forEach(t => this.scene.add(t.mesh));
     addEventListener('resize', () => this.resize());
     this.setQuality(quality);
@@ -141,7 +157,10 @@ export class View {
   private rig(id: CharId, alt: 0 | 1) {
     const key = id + alt;
     let r = this.made.get(key);
-    if (!r) { r = new Rig(LOOKS[id][alt]); this.made.set(key, r); this.scene.add(r.root); this.fresh = true; }
+    if (!r) {
+      r = new Rig(LOOKS[id][alt]); this.made.set(key, r); this.scene.add(r.root); this.fresh = true;
+      if (r.loose) this.scene.add(r.loose);
+    }
     return r;
   }
   setCharacters([a, b]: readonly [CharId, CharId]) {
@@ -156,6 +175,13 @@ export class View {
     if (!this.bike && (a === 'tu' || b === 'tu')) { // dựng và vẽ trước một khung để lúc gọi xe không bị khựng
       this.bike = new BikeModel(); this.scene.add(this.bike.root, this.bike.driver.root);
       this.draw(); this.bike.visible = false;
+    }
+    if (!this.crew && (a === 'kha' || b === 'kha')) {
+      const rig = new Rig(HENCHMAN), whole = buildBottle(false), broken = buildBottle(true), fly = buildBottle(true);
+      for (const o of [whole, broken]) { o.position.set(0.01, -0.05, 0.02); o.rotation.z = -2.2; rig.hold('rh', o); }
+      const mark = new THREE.Mesh(new THREE.RingGeometry(0.36, 0.42, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff4a2a, transparent: true, depthWrite: false }));
+      this.crew = { rig, whole, broken, fly, mark }; this.scene.add(rig.root, fly, mark);
+      this.draw(); rig.root.visible = fly.visible = mark.visible = false;
     }
     if (!this.pupils && (a === 'bay' || b === 'bay')) {
       this.pupils = [new Rig(PUPILS[0]), new Rig(PUPILS[1])]; this.scene.add(this.pupils[0].root, this.pupils[1].root);
@@ -239,9 +265,25 @@ export class View {
       } else if (e.type === 'pound') {
         this.flash[1 - e.who] = 0.8; this.pulse(e.x, e.y, e.z, 0xffe08a); this.burst(e.last ? 22 : 8, e.x, e.y, e.z, 0xffe08a, e.last ? 5 : 3.2, e.last ? 0.045 : 0.028, 6);
         this.sprite(true, e.x, e.y, e.z, e.last ? 1.1 : 0.5, 0.14, 0xffe0a0); this.shake = Math.max(this.shake, e.last ? 0.09 : 0.035); this.stage.cheer(e.last ? 2 : 0.7);
+      } else if (e.type === 'spear') {
+        if (e.what === 'throw') { this.pulse(e.x, e.y, e.z, 0xf2c12e); this.stage.cheer(1.2); }
+        else if (e.what === 'pick') this.pulse(e.x, 0.6, e.z, 0xf2c12e);
+        else { this.burst(e.what === 'stick' ? 16 : 8, e.x, 0.08, e.z, 0xffc070, 2.6, 0.022, 6, 0.8); this.sprite(false, e.x, 0.14, e.z, 0.6, 0.6, 0xd9b78e); if (e.what === 'stick') this.shake = Math.max(this.shake, 0.04); }
+      } else if (e.type === 'garlic') {
+        const fx = Math.sin(sim.f[e.who].face), fz = Math.cos(sim.f[e.who].face);
+        if (e.what === 'jam') { this.flash[1 - e.who] = 0.7; this.burst(9, e.x, e.y, e.z, 0xf6efdf, 2.4, 0.022, 7); this.shake = Math.max(this.shake, 0.04); this.stage.cheer(0.9); }
+        else if (e.what === 'cough') for (let i = 0; i < 5; i++) this.sprite(false, e.x - fx * 0.08, e.y - 0.12, e.z - fz * 0.08, 0.28 + i * 0.05, 0.8, 0x9fcf5a, -fx * (0.3 + i * 0.16) + (Math.random() - 0.5) * 0.4, -fz * (0.3 + i * 0.16) + (Math.random() - 0.5) * 0.4, 0.25);
+        else { this.burst(16, e.x, e.y, e.z, 0xf6efdf, 3.6, 0.034, 7, 1); for (let i = 0; i < 7; i++) this.sprite(false, e.x, e.y, e.z, 0.5, 0.9, 0x9fcf5a, (Math.random() - 0.5) * 1.6, (Math.random() - 0.5) * 1.6, 0.5); this.stage.cheer(2); }
       } else if (e.type === 'choke') {
         if (e.what === 'beat') { this.shake = Math.max(this.shake, 0.025); this.burst(4, e.x, e.y, e.z, 0xfff1c0, 1.6, 0.018, 3); }
         else this.stage.cheer(1.4);
+      } else if (e.type === 'crew') {
+        if (e.what === 'call') this.stage.cheer(1.4);
+        else if (e.what === 'enter') this.stage.cheer(2.4);
+        else if (e.what === 'smash' || e.what === 'break') {
+          this.burst(22, e.x, e.y + 0.05, e.z, 0x4fd07a, 3.4, 0.03, 8, 1.2); this.burst(10, e.x, e.y + 0.05, e.z, 0xe6fff0, 2.6, 0.02, 8, 1);
+          this.sprite(true, e.x, e.y + 0.05, e.z, 0.6, 0.14, 0xb8ffd0); this.shake = Math.max(this.shake, 0.045);
+        } else if (e.what === 'lock') this.pulse(e.x, 1.1, e.z, 0xff5a3a);
       } else if (e.type === 'squad') {
         if (e.what === 'enter') this.stage.cheer(2.4);
         else if (e.what === 'lock') this.pulse(e.x, 0.9, e.z, 0x9fd0ff);
@@ -283,6 +325,8 @@ export class View {
     }
     this.squad(sim, sim.hitstop > 0 ? 0 : dt * 60 * speed);
     this.belt(sim, time);
+    this.spears(sim, time);
+    this.gang(sim, sim.hitstop > 0 ? 0 : dt * 60 * speed);
     // camera: vuông góc với đường nối hai võ sĩ, lùi ra khi họ xa nhau
     const target = Math.atan2(sim.view.x, sim.view.z);
     let d = target - this.angle; d = Math.atan2(Math.sin(d), Math.cos(d));
@@ -306,7 +350,10 @@ export class View {
     if (cl) { const u = Math.min(1, cl.t / CLIMB.total); extra = (sim.onLeft(cl.id) ? 1 : -1) * 0.8 * Math.sin(Math.PI * u); want = 3.9 * narrow; fy = cl.t < CLIMB.last ? 1.28 : 1.05; height = 1.75; }
     const kn = sim.f.find(f => f.state === 'throwing' && f.move === 'clinch');
     if (kn) { extra = (sim.onLeft(kn.id) ? 1 : -1) * 0.35 * Math.sin(Math.PI * Math.min(1, kn.t / CLINCH.total)); want = 3.4 * narrow; fy = 1.08; height = 1.4; }
+    const gl = sim.f.find(f => f.state === 'throwing' && f.move === 'garlic');
+    if (gl) { extra = (sim.onLeft(gl.id) ? 1 : -1) * 0.3 * Math.sin(Math.PI * Math.min(1, gl.t / GARLIC.total)); want = (gl.t < GARLIC.out ? 2.2 : 3.2) * narrow; fy = gl.t < GARLIC.out ? 1.3 : 1.05; height = 1.5; }
     if (sim.squad && (sim.squad.phase === 'charge' || zp)) { want = Math.max(want, 5.4 * narrow); height = 2.15; }
+    if (sim.crew?.phase === 'aim' || sim.crew?.phase === 'fly') { want = Math.max(want, 5.2 * narrow); height = 1.9; }
     if (zp) { height = 2.4; extra = (sim.onLeft(zp.id) ? -0.24 : 0.24) * Math.sin(Math.PI * Math.min(1, zp.t / ZAP.total)); want = Math.max(5, gap * 0.95 + 1.5) * narrow; }
     if (shot === 'select') { this.angle = 0; fx = fz = 0; fy = 0.6; want = 5.4 * narrow; height = 1.3; }
     if (shot === 'orbit') { extra = time * 0.12; want = Math.max(want, 5.4); height = 1.7; }
@@ -350,8 +397,9 @@ export class View {
     }
     if (speed > 0) sim.f.forEach((f, i) => {
       const m = f.state === 'attack' ? MOVES[f.move!] : null;
+      const dancing = !!CHARS[f.char].dance && (f.state === 'cast' || f.state === 'call');
       this.rigs[i].tip(m ? LIMB[f.move!] : 'lh', this.v1, this.v2);
-      this.trails[i].push(this.v1, this.v2, !!m && !m.throwDir && f.t >= m.startup * 0.6 && f.t <= m.startup + m.active + 4, dt * speed);
+      this.trails[i].push(this.v1, this.v2, dancing || !!m && !m.throwDir && f.t >= m.startup * 0.6 && f.t <= m.startup + m.active + 4, dt * speed);
     });
     for (const r of this.rings) {
       if (r.life <= 0) continue;
@@ -373,6 +421,54 @@ export class View {
       const m = q.men[i], moving = q.phase === 'enter' ? q.t > 12 && q.t < 80 : q.phase === 'leave' && q.t > 26;
       const pose = moving ? disciple('run', m.run) : q.phase === 'enter' ? disciple(q.t < 13 ? 'bow' : 'charge', q.t) : q.phase === 'charge' ? disciple('charge', q.t) : q.phase === 'shock' || q.t < 8 ? disciple('fire', q.t + sim.frame) : disciple('bow', 0);
       r.sit(m.x, m.y, m.z, m.face, 0, 0, pose, k, 0.3);
+    });
+  }
+
+  /** bàn tay xòe của Khá Bảnh lúc múa, đệ của anh và cái chai */
+  private gang(sim: Sim, k: number) {
+    sim.f.forEach((f, i) => {
+      const on = f.state === 'call' || f.state === 'cast' || (f.state === 'win' && f.t > 8) || (f.state === 'attack' && f.move === 'fanSlap');
+      if (!CHARS[f.char].dance) return;
+      const feeding = f.state === 'throwing' && f.move === 'garlic', o = sim.f[1 - i], foe = this.rigs[1 - i], stuck = this.stuck[i];
+      this.rigs[i].openHands(on || (feeding && f.t > GARLIC.release + 6));
+      this.rigs[i].holdGarlic((f.state === 'attack' && f.move === 'garlic' && f.t > 5) || (feeding && f.t < GARLIC.release));
+      // buông tay ra thì củ tỏi nằm lại trong miệng đối thủ cho tới lúc phun ra
+      stuck.visible = feeding && f.t >= GARLIC.release && o.state === 'thrown';
+      if (stuck.visible) { foe.mouth(stuck.position, 0.092); foe.turn(stuck.quaternion).multiply(LAY); }
+    });
+    if (!this.crew) return;
+    const { rig, whole, broken, fly, mark } = this.crew, q = sim.crew;
+    rig.root.visible = !!q; fly.visible = !!q?.bottle; mark.visible = q?.phase === 'aim' || q?.phase === 'fly';
+    if (!q) return;
+    const m = q.man, moving = q.phase === 'enter' ? q.t > CREW.come && q.t < CREW.stand : q.phase === 'leave' && q.t > 26, cracked = q.phase === 'smash' && q.t >= CREW.crack;
+    whole.visible = q.phase === 'enter' || (q.phase === 'smash' && !cracked); broken.visible = cracked || q.phase === 'aim';
+    rig.sit(m.x, m.y, m.z, m.face, 0, 0, henchman(q.phase, q.t, moving, m.run), k, 0.55);
+    if (q.bottle) { const b = q.bottle; fly.position.set(b.x, b.y, b.z); fly.rotation.set(b.s * 7, b.h, 0, 'YXZ'); }
+    if (mark.visible) { mark.position.set(q.ax, 0.03, q.az); const lock = q.phase === 'fly' || q.t >= CREW.lock; (mark.material as THREE.MeshBasicMaterial).opacity = lock ? 0.95 : 0.4; mark.scale.setScalar(lock ? 1 : 1.35 - 0.3 * (q.t / CREW.lock)); }
+  }
+
+  /** cây dao đã phóng đi: bay, chúi xuống cắm sàn, hoặc văng ra nằm lăn lóc */
+  private spears(sim: Sim, time: number) {
+    for (const r of this.made.values()) if (r.loose) r.loose.visible = false;
+    sim.f.forEach((f, i) => {
+      const q = sim.spears[i], o = this.rigs[i].loose, halo = this.halos[i];
+      halo.visible = q?.phase === 'rest' && sim.phase === 'fight';
+      if (!q || !o) return;
+      o.visible = true;
+      const sx = Math.sin(q.h), sz = Math.cos(q.h), T = SPEAR.tip, tip = this.v1, dir = this.v2;
+      const lay = (pitch: number, turn = 0) => dir.set(Math.sin(q.h + turn) * Math.cos(pitch), -Math.sin(pitch), Math.cos(q.h + turn) * Math.cos(pitch));
+      if (q.phase === 'fly' || q.stuck) {
+        const s = q.phase === 'fly' ? q.s : q.end, u = Math.max(0, Math.min(1, (s - q.end + SPEAR.dive) / SPEAR.dive)), ox = q.phase === 'fly' ? q.x : q.x - sx * q.end, oz = q.phase === 'fly' ? q.z : q.z - sz * q.end;
+        const quiver = q.phase === 'rest' ? Math.sin(q.t * 1.5) * 0.05 * Math.max(0, 1 - q.t / 24) : 0;
+        lay(u * 0.95 + quiver); tip.set(ox + sx * s, 1.45 - u * u * 1.5, oz + sz * s);
+        o.position.copy(tip).addScaledVector(dir, -T);
+      } else {
+        const u = q.phase === 'fall' ? Math.min(1, q.t / SPEAR.fall) : 1;
+        lay((1 - u) * 5, 1.1 * u); // văng lộn trên không rồi nằm bẹp
+        o.position.set(q.x, 0.03 + (1 - u) * 1.2 + Math.sin(u * Math.PI) * 0.5, q.z).addScaledVector(dir, -0.42);
+      }
+      o.quaternion.setFromUnitVectors(UP, dir);
+      if (halo.visible) { const near = sim.canPick(f); halo.position.set(q.x, 0.025, q.z); halo.scale.setScalar(1 + Math.sin(time * 5) * 0.08); (halo.material as THREE.MeshBasicMaterial).opacity = near ? 0.95 : 0.45; }
     });
   }
 
@@ -464,6 +560,15 @@ export class View {
       if (q.t < 60) return { name: 'pupil', eye: W(m.x - ux * 2.9 * wideQ + uz * 0.9, Math.max(m.y, -0.7) + 1.95, m.z - uz * 2.9 * wideQ - ux * 0.9), at: W(m.x + ux * 1.6, Math.max(m.y, -0.6) + 1.05, m.z + uz * 1.6), tight: 14 };
       const vx = sim.view.x, vz = sim.view.z;
       return { name: 'trio', eye: W(q.ax + (vx * 5.6 + vz * 1.6) * wideQ, 2.5, q.az + (vz * 5.6 - vx * 1.6) * wideQ), at: W(q.ax, 0.85, q.az), tight: 9 };
+    }
+    const g = sim.crew;
+    if (g?.phase === 'enter' || g?.phase === 'smash') {
+      const wide = Math.max(1, 1.4 / this.cam.aspect), W = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), k = sim.f[g.owner], m = g.man, vx = sim.view.x, vz = sim.view.z;
+      const fx = Math.sin(k.face), fz = Math.cos(k.face), ux = Math.sin(m.face), uz = Math.cos(m.face);
+      // Khá múa, đệ chạy từ khán đài lên, rồi cận cảnh đập chai
+      if (g.phase === 'enter' && g.t < CREW.come + 8) return { name: 'dance', eye: W(k.x + (vx * 2.3 + fx * 2.6) * wide, 1.3, k.z + (vz * 2.3 + fz * 2.6) * wide), at: W(k.x, 1.02, k.z), tight: 9 };
+      if (g.phase === 'enter' && g.t < CREW.stand - 8) return { name: 'henchman', eye: W(m.x - ux * 2.9 * wide + uz * 0.9, Math.max(m.y, -0.7) + 1.95, m.z - uz * 2.9 * wide - ux * 0.9), at: W(m.x + ux * 1.6, Math.max(m.y, -0.6) + 1.05, m.z + uz * 1.6), tight: 14 };
+      return { name: 'smash', eye: W(m.tx + (vx * 2.9 + fx * 2.5) * wide, 1.35, m.tz + (vz * 2.9 + fz * 2.5) * wide), at: W((m.tx * 2 + k.x) / 3, 1.08, (m.tz * 2 + k.z) / 3), tight: 9 };
     }
     if (!b) return null;
     const f = sim.f[b.owner], o = sim.f[1 - b.owner], V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);

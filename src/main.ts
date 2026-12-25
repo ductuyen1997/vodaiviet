@@ -5,7 +5,7 @@ import '@fontsource/be-vietnam-pro/latin-700.css';
 import '@fontsource/be-vietnam-pro/vietnamese-500.css';
 import '@fontsource/be-vietnam-pro/vietnamese-700.css';
 import './style.css';
-import { engine, play, toggleMute, unlock } from './audio';
+import { engine, music, musicOn, play, toggleMusic, toggleMute, unlock } from './audio';
 import { clearInput, endFrame, listen, readInput } from './input';
 import { ACTIONS, defaults, keyName, keyNames, load, PROFILES, rebind, RESERVED, save, type Action, type Profile } from './keys';
 import { View, type Quality } from './render/view';
@@ -108,12 +108,20 @@ function announce() {
     else if (e.type === 'fight') say('Đấu!', true, 650);
     else if (e.type === 'over') say({ ko: 'Hạ gục!', ringout: 'Rơi đài!', time: 'Hết giờ', draw: 'Hòa' }[e.reason], true, 1900);
     else if (e.type === 'escape') note(sim.last!.attacker === 0 ? 1 : 0, 'Gỡ đòn!');
-    else if (e.type === 'super') note(e.who, `${MOVES[sim.f[e.who].move ?? 'ride'].name}!`);
+    else if (e.type === 'super') note(e.who, `${MOVES[sim.f[e.who].move ?? CHARS[sim.f[e.who].char].set.X ?? 'ride'].name}!`);
     else if (e.type === 'squad') {
       if (e.what === 'call') note(e.who, 'Đồ đệ đâu!');
       else if (e.what === 'enter') note(e.who, 'Dạ, có!');
       else if (e.what === 'charge') note((1 - e.who) as 0 | 1, 'Rời khỏi vòng điện!');
     }
+    else if (e.type === 'crew') {
+      const foe = (1 - e.who) as 0 | 1;
+      if (e.what === 'call') note(e.who, 'Ta lăng tà lăng!');
+      else if (e.what === 'enter') note(e.who, 'Có em đây anh!');
+      else if (e.what === 'smash') note(e.who, 'Choang!');
+      else if (e.what === 'lock') note(foe, 'Bước ngang né chai!');
+    }
+    else if (e.type === 'spear') note(e.who, { throw: 'Phóng lợn!', stick: 'Hụt rồi! Tới gần dao, ngồi + đấm để nhặt', drop: 'Tới gần dao, ngồi + đấm để nhặt', pick: 'Có hàng lại rồi!' }[e.what]);
     else if (e.type === 'zap') { if (e.what === 'jolt') note(e.who, 'Giật ngược!'); }
     else if (e.type === 'bike') {
       const foe = (1 - e.who) as 0 | 1;
@@ -173,7 +181,11 @@ function drawHud(dt: number) {
 }
 
 // ---------- trình đơn ----------
-interface Item { text: string; go: () => void }
+interface Item { text: string; go: (b: HTMLButtonElement) => void }
+const musicItem = (): Item => {
+  const text = () => `Nhạc nền: ${musicOn ? 'Bật' : 'Tắt'}`;
+  return { text: text(), go: b => { toggleMusic(); b.textContent = text(); } };
+};
 let back: (() => void) | null = null;
 const goBack = (f: () => void) => { back = f; };
 function openMenu(html: string, items: Item[], opts: { wide?: boolean; back?: () => void; hint?: string } = {}) {
@@ -181,7 +193,7 @@ function openMenu(html: string, items: Item[], opts: { wide?: boolean; back?: ()
   const list = $('#menu .list');
   for (const it of items) {
     const b = document.createElement('button');
-    b.textContent = it.text; b.onclick = it.go; list.append(b);
+    b.textContent = it.text; b.onclick = () => it.go(b); list.append(b);
   }
   back = opts.back ?? null;
   (list.firstElementChild as HTMLElement | null)?.focus({ preventScroll: true });
@@ -197,6 +209,7 @@ function mainMenu() {
     { text: 'Cách chơi', go: () => help(mainMenu) },
     { text: 'Phím điều khiển', go: () => keyMenu(mainMenu) },
     { text: 'Đồ họa', go: () => gfxMenu(mainMenu) },
+    musicItem(),
   ], { hint: 'Chọn bằng ↑ ↓ và Enter. Bấm M để tắt hoặc bật tiếng.' });
 }
 function levelMenu() {
@@ -244,6 +257,7 @@ function pauseMenu() {
     { text: 'Cách chơi', go: () => help(pauseMenu) },
     { text: 'Phím điều khiển', go: () => keyMenu(pauseMenu) },
     { text: 'Đồ họa', go: () => gfxMenu(pauseMenu) },
+    musicItem(),
     { text: mode === 'train' ? 'Về vị trí đầu' : 'Đấu lại', go: () => start(mode) },
     { text: 'Chọn nhân vật', go: () => selectMenu(mode as 'cpu' | 'duo' | 'train', level) },
     { text: 'Về trình đơn chính', go: mainMenu },
@@ -320,7 +334,7 @@ function help(from: () => void) {
       <h3>Di chuyển</h3>${rows([['→ →', 'Lao tới'], ['← ←', 'Lùi nhanh'], ['↑', 'Bước ngang vào trong'], ['↓ ↓', 'Bước ngang ra ngoài'], ['G khi chạm đất', 'Bật dậy nhanh']])}
       <h3>Luật khắc chế</h3>${rows([['Đòn đánh', 'thắng vật'], ['Vật', 'thắng thủ đứng'], ['Thủ', 'thắng đòn đánh'], ['Ngồi', 'né đòn cao và vật, thua đòn trung'], ['Bước ngang', 'né đòn thẳng, thua đòn vòng']])}
       <h3>Gỡ vật</h3>${rows([['P+G', 'gỡ Quật trước'], ['→ P+G', 'gỡ Quăng qua đầu']])}</div>
-    ${CHAR_IDS.map(id => `<div><h3>Đòn của ${CHARS[id].name}</h3>${rows([...moves(id), ...(CHARS[id].palm ? [['Giữ G', 'ai đánh trúng bị giật ngược'] as [string, string]] : [])])}</div>`).join('')}</div>
+    ${CHAR_IDS.map(id => `<div><h3>Đòn của ${CHARS[id].name}</h3>${rows([...moves(id), ...(CHARS[id].palm ? [['Giữ G', 'ai đánh trúng bị giật ngược'] as [string, string]] : []), ...(CHARS[id].bare ? [['↓ P gần dao', 'nhặt dao đã phóng'] as [string, string]] : [])])}</div>`).join('')}</div>
     <p class="status">Ký hiệu: P đấm, K đá, G thủ, → là hướng về đối thủ.</p>`,
   [{ text: 'Quay lại', go: from }], { wide: true, back: from });
 }
@@ -370,6 +384,10 @@ function loop(now: number) {
   autoQuality(dt);
   view.render(sim, dt, now / 1000, paused ? 0 : speed, mode === 'demo' ? 'orbit' : mode === 'select' ? 'select' : 'fight');
   engine(sim, !paused && mode !== 'demo' && mode !== 'select');
+  const calm = mode === 'demo' || mode === 'select' || sim.phase === 'matchEnd';
+  // hiệp cuối, sắp hết giờ hoặc có người sắp gục: thêm trống dồn
+  const tense = mode !== 'train' && (sim.timer <= 600 || sim.f.some(f => f.hp <= MAX_HP * 0.25) || sim.f.every(f => f.wins === WINS_NEEDED - 1));
+  music(calm ? 'menu' : 'fight', tense, paused);
   if (mode !== 'demo' && mode !== 'select') drawHud(dt);
   requestAnimationFrame(loop);
 }
