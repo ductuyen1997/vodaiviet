@@ -38,6 +38,15 @@ describe('sảnh ghép cặp', () => {
     h.say(c, { ...Q, t: 'join', code: code.toLowerCase() }); expect(c.got[2].t).toBe('match');
     h.say(d, { ...Q, t: 'join', code }); expect(d.got[0].why).toBe('code');
   });
+  it('chủ phòng rớt mạng rồi quay lại thì giữ được mã; không có khóa đúng thì không giành được phòng', () => {
+    let k = 0; const h = hall(() => ((k += 7) % 31) / 31), a = h.join('a'), b = h.join('b'), x = h.join('x'), c = h.join('c'), key = 'khoa-rieng-1';
+    h.say(a, { ...Q, t: 'host', key }); const { code } = a.got[0];
+    h.say(x, { ...Q, t: 'host', key: 'khoa-khac-99', code }); expect(x.got[0].code).not.toBe(code); expect(a.closed).toBe(false);
+    // kết nối cũ chưa kịp báo đứt
+    h.say(b, { ...Q, t: 'host', key, code }); expect(b.got[0].code).toBe(code); expect(a.closed).toBe(true); h.drop(a);
+    h.drop(b); const d = h.join('d'); h.say(d, { ...Q, t: 'host', key, code }); expect(d.got[0].code).toBe(code);
+    h.say(c, { ...Q, t: 'join', code }); expect(d.got[1].t).toBe('match'); expect(JSON.stringify([...d.got, ...c.got])).not.toContain(key);
+  });
   it('chỉ chuyển lời giữa hai người đã ghép; một bên đi thì bên kia được báo', () => {
     const h = hall(), a = h.join('a'), b = h.join('b'), c = h.join('c'); h.say(a, Q); h.say(b, Q);
     h.say(a, { t: 'r', d: 'xin chào' }); expect(b.got.at(-1)).toEqual({ t: 'r', d: 'xin chào' });

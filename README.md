@@ -16,6 +16,7 @@ Game đối kháng 3D 1 chọi 1, lấy cảm hứng từ Virtua Fighter 2. Thre
 - `src/sim/ai.ts`: máy đối thủ và ba mức độ khó.
 - `src/lines.json`: lời thoại từng nhân vật. Giọng thu bằng model VieNeu-TTS v3 Turbo (Apache 2.0). Sửa xong thì thu lại bằng `tools/voice.py`, cách cài ghi ở đầu tệp, chỉ chạy trên macOS; `src/voice.ts` quyết định lúc nào nói câu nào.
 - `src/sim/exact.ts`: sin, cos… tự viết để mọi trình duyệt tính ra đúng một kết quả. Trong `src/sim` (trừ `ai.ts`) không dùng `Math.sin`, `Math.random`…
+- `src/touch.ts`, `src/stick.ts`: cần hướng và nút bấm cảm ứng cho điện thoại. Biểu tượng và khai báo cài lên màn hình chính nằm ở `public/`.
 - `src/net/rollback.ts`: đấu qua mạng, đoán phím đối thủ rồi tua lại khi đoán sai; `src/net/online.ts`: nối hai trình duyệt.
 - `server/lobby.ts`: sảnh ghép cặp; `server/worker.ts`: bản chạy trên Cloudflare; `server/dev.ts`: bản chạy kèm `npm run dev`.
 - `src/score.ts`: bản nhạc nền (trống và tiếng hô) viết bằng chữ; `src/music.ts` là tiếng từng loại trống.

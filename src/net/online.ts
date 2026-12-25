@@ -5,7 +5,7 @@ declare const __RULES__: string;
 /** địa chỉ sảnh: lúc chạy thử là /lobby của chính máy này, bản đưa lên mạng lấy từ biến VITE_LOBBY */
 const LOBBY: string = import.meta.env.VITE_LOBBY || (import.meta.env.DEV ? `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/lobby` : '');
 export const onlineReady = !!LOBBY;
-export type Want = { t: 'queue' } | { t: 'host' } | { t: 'join'; code: string };
+export type Want = { t: 'queue' } | { t: 'host'; code?: string; key?: string } | { t: 'join'; code: string };
 export type Trouble = 'code' | 'version' | 'lobby';
 export interface Handlers {
   waiting(code: string | undefined): void;

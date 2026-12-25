@@ -42,7 +42,7 @@ document.addEventListener('visibilitychange', () => { if (ctx) void (document.hi
 
 /** trình duyệt chỉ cho phát tiếng sau khi người chơi bấm phím hoặc chuột */
 export function unlock() {
-  if (ctx) { if (ctx.state === 'suspended') void ctx.resume(); return; }
+  if (ctx) { if (ctx.state !== 'running') void ctx.resume(); return; }
   ctx = new AudioContext();
   out = ctx.createGain(); out.gain.value = muted ? 0 : 0.5;
   const comp = ctx.createDynamicsCompressor(); out.connect(comp).connect(ctx.destination);

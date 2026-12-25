@@ -2,7 +2,14 @@
 <html lang="vi">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1f1310">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Võ Đài Việt">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/icon-180.png">
   <title>Võ Đài Việt</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' fill='%23b3221a'/><circle cx='16' cy='16' r='9' fill='none' stroke='%23f2c12e' stroke-width='4'/></svg>">
 </head>
@@ -25,6 +32,14 @@
   <div id="net" hidden></div>
   <div id="banner" aria-live="polite"></div>
 
+  <div id="pad" aria-hidden="true">
+    <div id="stick"><i></i></div>
+    <div id="btns">
+      <b data-k="pk" class="mix">P+K</b><b data-k="pg" class="mix">Vật</b><b data-k="pkg" class="mix top">Tuyệt<br>chiêu</b>
+      <b data-k="p">Đấm</b><b data-k="k">Đá</b><b data-k="g">Thủ</b>
+    </div>
+  </div>
+  <button id="pause" aria-label="Tạm dừng"></button>
   <div id="train" hidden>
     <div id="readout"></div>
     <div class="row"><span>Đối thủ tập</span><div id="dummy"></div></div>

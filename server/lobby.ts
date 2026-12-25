@@ -2,11 +2,11 @@
  * Sảnh ghép cặp: xếp hàng ngẫu nhiên, phòng riêng bằng mã, chuyển lời giữa hai người đã ghép.
  * Mọi điều cần nhớ nằm trong thẻ của từng kết nối, nên máy chủ ngủ rồi thức dậy vẫn tiếp tục được. Dùng chung cho Cloudflare (worker.ts) và lúc chạy thử (dev.ts).
  */
-export interface Card { id: string; at: 'idle' | 'queue' | 'room' | 'play'; v?: string; char?: string; code?: string; mate?: string }
+export interface Card { id: string; at: 'idle' | 'queue' | 'room' | 'play'; v?: string; char?: string; code?: string; key?: string; mate?: string }
 export interface Peer { send(text: string): void; close(): void; card(): Card; keep(c: Card): void }
 export interface Hall { all(): Peer[]; find(id: string): Peer | undefined }
 
-const CHARS = /^[a-z]{2,8}$/, VERSION = /^[\w-]{1,24}$/, CODE = /^[A-Z2-9]{5}$/, ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const CHARS = /^[a-z]{2,8}$/, VERSION = /^[\w-]{1,24}$/, CODE = /^[A-Z2-9]{5}$/, KEY = /^[\w-]{8,40}$/, ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 /** mỗi giây được bao nhiêu lời; burst: để dành được bao nhiêu, vì mạng nghẽn vài giây rồi thông thì lời dồn tới một lượt; dài bao nhiêu ký tự */
 export const LIMIT = { rate: 60, burst: 900, size: 12000, relay: 1500 };
 
@@ -39,9 +39,13 @@ export class Lobby {
       while (free.length) if (this.pair(free.splice(Math.floor(this.random() * free.length), 1)[0], p, me)) return;
       p.keep({ ...me, at: 'queue' }); this.tell(p, { t: 'waiting', online: this.hall.all().length });
     } else if (m.t === 'host') {
-      const taken = new Set(this.hall.all().map(o => o.card().code)); let code = '';
-      do code = Array.from({ length: 5 }, () => ABC[Math.floor(this.random() * ABC.length)]).join(''); while (taken.has(code));
-      p.keep({ ...me, at: 'room', code }); this.tell(p, { t: 'waiting', code });
+      // chủ phòng vừa rớt mạng (điện thoại chuyển sang ứng dụng khác) quay lại thì lấy lại đúng mã cũ, có khóa riêng để người khác không giành được
+      const key = typeof m.key === 'string' && KEY.test(m.key) ? m.key : undefined, was = key && typeof m.code === 'string' && CODE.test(m.code) ? m.code : '';
+      const old = was ? this.hall.all().find(o => { const k = o.card(); return k.at === 'room' && k.code === was && k.key === key && k.id !== me.id; }) : undefined;
+      if (old) { this.leave(old); old.close(); }
+      const taken = new Set(this.hall.all().map(o => o.card().code)); let code = was;
+      if (!code || taken.has(code)) do code = Array.from({ length: 5 }, () => ABC[Math.floor(this.random() * ABC.length)]).join(''); while (taken.has(code));
+      p.keep({ ...me, at: 'room', code, key }); this.tell(p, { t: 'waiting', code });
     } else {
       const code = String(m.code ?? '').toUpperCase(), host = CODE.test(code) ? this.hall.all().find(o => { const k = o.card(); return k.at === 'room' && k.code === code && k.id !== me.id; }) : undefined;
       p.keep(me);
@@ -56,7 +60,7 @@ export class Lobby {
   private pair(a: Peer, b: Peer, bc: Card) {
     const ac = a.card(), chars = [ac.char, bc.char];
     if (!this.tell(a, { t: 'match', side: 0, chars })) { a.keep({ id: ac.id, at: 'idle' }); return false; }
-    a.keep({ ...ac, at: 'play', code: undefined, mate: bc.id }); b.keep({ ...bc, at: 'play', mate: ac.id });
+    a.keep({ ...ac, at: 'play', code: undefined, key: undefined, mate: bc.id }); b.keep({ ...bc, at: 'play', mate: ac.id });
     this.tell(b, { t: 'match', side: 1, chars });
     return true;
   }

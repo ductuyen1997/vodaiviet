@@ -129,7 +129,9 @@ export class View {
   private post: Post | null = null;
   quality: Quality = 2;
 
-  constructor(host: HTMLElement, quality: Quality) {
+  private w = 0; private h = 0;
+
+  constructor(private host: HTMLElement, quality: Quality) {
     this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -158,8 +160,9 @@ export class View {
     for (const h of this.halos) h.visible = false;
     for (const g of this.stuck) { g.visible = false; g.scale.setScalar(0.68); }
     this.trails.forEach(t => this.scene.add(t.mesh));
-    addEventListener('resize', () => this.resize());
     this.setQuality(quality);
+    // khung vẽ đổi cỡ: xoay máy, thanh địa chỉ ẩn hiện, vào trận khi cầm dọc. Vẽ lại ngay để không chớp đen
+    new ResizeObserver(() => { if (host.clientWidth !== this.w || host.clientHeight !== this.h) { this.resize(); this.draw(); } }).observe(host);
   }
 
   private bike: BikeModel | null = null;
@@ -230,10 +233,12 @@ export class View {
   }
 
   private resize() {
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, [1, 1.35, 1.7][this.quality]));
-    const px = this.renderer.getPixelRatio(); this.post?.setSize(Math.floor(innerWidth * px), Math.floor(innerHeight * px));
-    this.renderer.setSize(innerWidth, innerHeight);
-    this.cam.aspect = innerWidth / innerHeight;
+    const w = (this.w = Math.max(1, this.host.clientWidth)), h = (this.h = Math.max(1, this.host.clientHeight));
+    // màn hình điện thoại nhỏ nhưng dày điểm ảnh: ít điểm hơn hẳn máy tính nên vẽ nét hơn được
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, [1, 1.35, 1.7][this.quality] * (Math.min(innerWidth, innerHeight) < 600 ? 1.5 : 1)));
+    const px = this.renderer.getPixelRatio(); this.post?.setSize(Math.floor(w * px), Math.floor(h * px));
+    this.renderer.setSize(w, h);
+    this.cam.aspect = w / h;
     this.cam.updateProjectionMatrix();
   }
 

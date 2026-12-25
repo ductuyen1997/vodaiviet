@@ -1,5 +1,6 @@
 import type { Keys } from './keys';
 import type { Input } from './sim/sim';
+import { touchClear, touchInput, touchTick } from './touch';
 
 const down = new Set<string>();
 /** phím bấm rồi thả nhanh giữa hai khung hình vẫn được tính một lần */
@@ -16,14 +17,15 @@ export function listen(onKey: (code: string) => boolean, inGame: (code: string) 
     if (e.code.startsWith('Arrow') || inGame(e.code)) e.preventDefault();
   });
   addEventListener('keyup', e => down.delete(e.code));
-  addEventListener('blur', () => { down.clear(); tapped.clear(); });
+  addEventListener('blur', clearInput);
 }
-export const endFrame = () => tapped.clear();
-export const clearInput = () => { down.clear(); tapped.clear(); };
+export const endFrame = () => { tapped.clear(); touchTick(); };
+export const clearInput = () => { down.clear(); tapped.clear(); touchClear(); };
 
 export function readInput(keys: Keys, pad: number): Input {
   const on = (k: keyof Input) => keys[k].some(c => down.has(c) || tapped.has(c));
   const i: Input = { u: on('u'), d: on('d'), l: on('l'), r: on('r'), p: on('p'), k: on('k'), g: on('g') };
+  if (pad === 0) { const t = touchInput(); for (const k in t) i[k as keyof Input] ||= t[k as keyof Input]; }
   const gp = navigator.getGamepads?.()[pad];
   if (gp) {
     const b = (n: number) => !!gp.buttons[n]?.pressed, x = gp.axes[0] ?? 0, y = gp.axes[1] ?? 0;
