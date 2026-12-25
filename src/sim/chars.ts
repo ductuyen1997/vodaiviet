@@ -1,7 +1,7 @@
 /** Danh sách võ sĩ và lệnh nào ra đòn nào. */
 import type { MoveId } from './moves';
 
-export type CharId = 'lam' | 'som' | 'tu' | 'bay' | 'kha';
+export type CharId = 'lam' | 'som' | 'tu' | 'bay' | 'kha' | 'ken' | 'ong';
 /** u ↑, d ↓, f →, b ←; S = P+K, G = P khi địch nằm; X = P+K+G, không phải ai cũng có */
 type Cmd = 'P' | 'dP' | 'fP' | 'dfP' | 'K' | 'uK' | 'dK' | 'fK' | 'bK' | 'S' | 'T' | 'bT' | 'G';
 /** bfP = ←, → rồi P */
@@ -9,7 +9,7 @@ export type MoveSet = Record<Cmd, MoveId> & { X?: MoveId; bfP?: MoveId };
 
 const VOVINAM: MoveSet = {
   P: 'jab', dP: 'lowP', fP: 'elbow', dfP: 'upper', K: 'highK', uK: 'flyK', dK: 'sweep', fK: 'sideK', bK: 'spinK',
-  S: 'scissor', T: 'throwF', bT: 'throwB', G: 'groundP',
+  S: 'shinK', T: 'throwF', bT: 'throwB', G: 'groundP',
 };
 
 export interface Character {
@@ -24,12 +24,14 @@ export interface Character {
   muay?: boolean;
   /** dân chơi múa quạt */
   dance?: boolean;
+  /** nằm võng lăn suốt trận, đánh bằng gậy */
+  cot?: boolean;
   /** thang 1–5, hiện trên bảng chọn */
   stats: { speed: number; power: number; reach: number };
 }
 
 export const CHARS: Record<CharId, Character> = {
-  lam: { id: 'lam', name: 'Lam', style: 'Vovinam', about: 'Cân bằng, nhiều liên hoàn. Tuyệt chiêu kẹp cổ.', set: VOVINAM, stats: { speed: 4, power: 4, reach: 2 } },
+  lam: { id: 'lam', name: 'Lam', style: 'Vovinam', about: 'Cân bằng, nhiều liên hoàn. Phóng chân đạp ống đồng, kẹp cổ quật ngã rồi đấm bồi.', set: { ...VOVINAM, X: 'scissor' }, stats: { speed: 4, power: 4, reach: 2 } },
   som: {
     id: 'som', name: 'Somchai', style: 'Muay Thái', about: 'Áp sát bằng chỏ và gối. Leo lên người đối thủ mà nện chỏ.', muay: true, stats: { speed: 4, power: 5, reach: 2 },
     set: { ...VOVINAM, K: 'roundK', dK: 'lowK', fK: 'teep', bK: 'backElbow', S: 'clinch', X: 'climb' },
@@ -46,6 +48,14 @@ export const CHARS: Record<CharId, Character> = {
   kha: {
     id: 'kha', name: 'Khá Bảnh', style: 'Múa quạt', about: 'Tay quạt vù vù, chộp đầu nhét tỏi vào miệng. Múa ta lăng tà lăng gọi đệ ném chai.', dance: true, stats: { speed: 4, power: 3, reach: 3 },
     set: { ...VOVINAM, fP: 'fanSlap', K: 'stomp', fK: 'teep', S: 'garlic', X: 'fan' },
+  },
+  ken: {
+    id: 'ken', name: 'Kenji', style: 'Jujitsu', about: 'Bắt được là khóa. Quật ngã rồi bẻ tay armbar, vòng ra sau lưng siết cổ tới lúc đập tay xin thua.', stats: { speed: 3, power: 5, reach: 2 },
+    set: { ...VOVINAM, K: 'stomp', dK: 'lowK', S: 'armbar', X: 'rnc' },
+  },
+  ong: {
+    id: 'ong', name: 'Thầy Ông Nội', style: 'Gậy tre nằm võng', about: 'Nằm võng suốt trận, lăn tới lăn lui, vung gậy dài. Rảnh thì phe phẩy quạt. Gọi chú tiểu lên đánh túi bụi.', cot: true, stats: { speed: 2, power: 4, reach: 4 },
+    set: { P: 'cane1', dP: 'caneL', fP: 'caneT', dfP: 'caneU', K: 'swingK', uK: 'hopK', dK: 'caneS', fK: 'ramK', bK: 'spinB', S: 'roll', T: 'throwF', bT: 'throwB', G: 'caneG', X: 'mob' },
   },
 };
 export const CHAR_IDS = Object.keys(CHARS) as CharId[];

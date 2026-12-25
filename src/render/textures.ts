@@ -71,7 +71,59 @@ export const cloth = () => {
 };
 
 /** áo võ: cổ chéo, viền, đường may, phù hiệu. u = 0.5 là chính giữa ngực, v từ gấu áo lên cổ */
-export function jacket(suit: string, trim: string, badge: string, skin: string, shade: HTMLCanvasElement, back: [string, string] = ['VÕ', 'VIỆT']) {
+/** vòng âm dương đỏ trên, xanh dưới */
+function yinyang(c: CanvasRenderingContext2D, x: number, y: number, r: number) {
+  c.save(); c.translate(x, y); c.rotate(-0.5);
+  c.fillStyle = '#f5f2ea'; c.beginPath(); c.arc(0, 0, r * 1.14, 0, 7); c.fill();
+  c.fillStyle = '#1f4aa8'; c.beginPath(); c.arc(0, 0, r, 0, 7); c.fill();
+  c.fillStyle = '#c3261d'; c.beginPath(); c.arc(0, 0, r, Math.PI, 0); c.arc(r / 2, 0, r / 2, 0, Math.PI); c.arc(-r / 2, 0, r / 2, 0, Math.PI, true); c.fill();
+  c.restore();
+}
+/** đai trắng viền sọc xanh đỏ; ends: đầu đai thêu chữ dọc */
+export const rankBelt = (ends: boolean) => paint(ends ? 128 : 1024, ends ? 1024 : 128, (c, w, h) => {
+  c.fillStyle = '#f4f1e8'; c.fillRect(0, 0, w, h);
+  const L = ends ? h : w, W = ends ? w : h;
+  const line = (at: number, t: number, col: string) => { c.fillStyle = col; ends ? c.fillRect(at, 0, t, L) : c.fillRect(0, at, L, t); };
+  line(W * 0.05, W * 0.07, '#24479c'); line(W * 0.88, W * 0.07, '#24479c'); if (!ends) line(W * 0.44, W * 0.13, '#c3261d');
+  c.strokeStyle = 'rgba(90,80,60,.16)'; c.lineWidth = 2; for (let i = 1; i < 8; i++) { const v = (W * i) / 8; c.beginPath(); ends ? (c.moveTo(v, 0), c.lineTo(v, L)) : (c.moveTo(0, v), c.lineTo(L, v)); c.stroke(); }
+  if (!ends) return;
+  c.fillStyle = '#c3261d'; c.fillRect(w * 0.44, 0, w * 0.13, h * 0.2);
+  c.save(); c.translate(w / 2, h * 0.51); c.rotate(Math.PI / 2); c.font = '84px Bungee, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('VOVINAM', 0, 4, h * 0.52); c.restore();
+  yinyang(c, w / 2, h * 0.88, 36);
+});
+
+/** vải võng sọc màu */
+export const netting = () => paint(256, 1024, (c, w, h) => {
+  const cols = ['#c23a2c', '#f0e3c0', '#2c6fa0', '#f0e3c0', '#2f8a55', '#f0e3c0', '#e0a02c', '#f0e3c0'];
+  for (let i = 0; i < 16; i++) { c.fillStyle = cols[i % 8]; c.fillRect((i * w) / 16, 0, w / 16 + 1, h); }
+  c.strokeStyle = 'rgba(50,30,20,.28)'; c.lineWidth = 2; for (let y = 0; y < h; y += 9) { c.beginPath(); c.moveTo(0, y); c.lineTo(w, y); c.stroke(); }
+  for (let x = 0; x < w; x += 8) { c.strokeStyle = 'rgba(255,255,255,.14)'; c.beginPath(); c.moveTo(x, 0); c.lineTo(x, h); c.stroke(); }
+});
+/** nan đan chéo */
+export const weave = (light: string, dark: string) => paint(512, 512, (c, w, h) => {
+  c.fillStyle = dark; c.fillRect(0, 0, w, h); const n = 32, q = w / n;
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const across = (i + j) % 4 < 2; c.fillStyle = light; c.globalAlpha = across ? 1 : 0.78; c.fillRect(i * q + (across ? 0 : 1.5), j * q + (across ? 1.5 : 0), q - (across ? 0 : 3), q - (across ? 3 : 0)); }
+  c.globalAlpha = 1;
+});
+/** khăn rằn: ca-rô đen trắng */
+export const checkered = () => paint(256, 256, (c, w, h) => {
+  c.fillStyle = '#f1ede2'; c.fillRect(0, 0, w, h); const q = 32;
+  c.fillStyle = 'rgba(24,22,26,.62)'; for (let i = 0; i < 8; i += 2) { c.fillRect(i * q, 0, q, h); c.fillRect(0, i * q, w, q); }
+});
+/** áo bà ba: cổ tròn, hàng nút giữa, hai túi vạt */
+export function baba(suit: string, skin: string, shade: HTMLCanvasElement) {
+  return paint(1024, 1024, (c, w, h) => {
+    c.fillStyle = suit; c.fillRect(0, 0, w, h);
+    c.globalCompositeOperation = 'multiply'; c.drawImage(shade, 0, 0, w, h); c.globalCompositeOperation = 'source-over';
+    c.fillStyle = skin; c.beginPath(); c.moveTo(400, 0); c.quadraticCurveTo(440, 130, 512, 210); c.quadraticCurveTo(584, 130, 624, 0); c.fill();
+    c.strokeStyle = 'rgba(0,0,0,.4)'; c.lineWidth = 12; c.stroke();
+    c.lineWidth = 5; c.beginPath(); c.moveTo(512, 210); c.lineTo(512, h); c.moveTo(540, 200); c.lineTo(540, h); c.stroke();
+    for (let y = 270; y < h; y += 130) { c.fillStyle = '#1a1210'; c.beginPath(); c.arc(526, y, 13, 0, 7); c.fill(); c.fillStyle = 'rgba(255,255,255,.35)'; c.beginPath(); c.arc(522, y - 4, 4, 0, 7); c.fill(); }
+    c.strokeStyle = 'rgba(0,0,0,.35)'; c.lineWidth = 5; for (const x of [330, 610]) { c.strokeRect(x, 720, 120, 150); c.beginPath(); c.moveTo(x, 748); c.lineTo(x + 120, 748); c.stroke(); }
+  });
+}
+
+export function jacket(suit: string, trim: string, badge: string, skin: string, shade: HTMLCanvasElement, back: [string, string] = ['VÕ', 'VIỆT'], tag?: string) {
   return paint(1024, 1024, (c, w, h) => {
     c.fillStyle = suit; c.fillRect(0, 0, w, h);
     c.globalCompositeOperation = 'multiply'; c.drawImage(shade, 0, 0, w, h); c.globalCompositeOperation = 'source-over';
@@ -84,13 +136,29 @@ export function jacket(suit: string, trim: string, badge: string, skin: string, 
     // vạt phải nằm dưới, vạt trái đè lên, kéo xuống đai
     for (const pts of [[[X - 132, -10], [X + 8, 338], [X + 96, 640]], [[X + 132, -10], [X + 2, 322], [X - 110, 660], [X - 126, 1024]]]) {
       band(pts.map(([x, y]) => [x + 6, y + 8]), 46, 'rgba(0,0,0,.28)');
-      band(pts, 40, trim); band(pts, 28, suit); band(pts, 14, trim);
+      if (!tag) { band(pts, 40, trim); band(pts, 28, suit); band(pts, 14, trim); continue; }
+      // võ phục Vovinam: cổ áo cùng màu vải, chỉ thấy đường may nổi
+      band(pts, 48, 'rgba(8,24,70,.45)'); band(pts, 43, suit);
+      for (const [d, a] of [[-15, 0.32], [-5, 0.2], [5, 0.2], [15, 0.32]]) band(pts.map(([x, y]) => [x + d, y]), 2, `rgba(10,30,85,${a})`);
     }
     // phù hiệu ngực trái
+    if (tag) {
+      // khiên vàng viền đỏ, vòng âm dương đỏ xanh
+      c.save(); c.translate(X + 112, 340); c.scale(1.12, 1.12);
+      const shield = (k: number) => { c.beginPath(); c.moveTo(-38 * k, -44 * k); c.lineTo(38 * k, -44 * k); c.lineTo(38 * k, 8 * k); c.quadraticCurveTo(34 * k, 38 * k, 0, 52 * k); c.quadraticCurveTo(-34 * k, 38 * k, -38 * k, 8 * k); c.closePath(); };
+      shield(1.08); c.fillStyle = '#f3efe2'; c.fill(); shield(1); c.fillStyle = '#c3261d'; c.fill(); shield(0.88); c.fillStyle = badge; c.fill();
+      c.fillStyle = '#c3261d'; c.font = '13px Bungee, sans-serif'; c.textAlign = 'center'; c.fillText('VOVINAM', 0, -24, 58);
+      yinyang(c, 0, 8, 22); c.restore();
+      // bảng tên ngực phải, hơi nghiêng theo vạt áo
+      c.save(); c.translate(X - 102, 262); c.rotate(-0.09); c.scale(0.86, 0.86); c.fillStyle = 'rgba(0,0,0,.25)'; c.fillRect(-56, -26, 116, 58); c.fillStyle = '#f5f2ea'; c.fillRect(-58, -29, 116, 58);
+      c.fillStyle = '#2a4fa0'; c.fillRect(-58, -29, 116, 5); c.fillStyle = '#c3261d'; c.fillRect(-58, 24, 116, 5);
+      c.font = '34px Bungee, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(tag, 0, 1, 104); c.restore(); c.textBaseline = 'alphabetic';
+    } else {
     c.save(); c.translate(X + 104, 380);
     c.fillStyle = badge; c.beginPath(); c.moveTo(0, -40); c.lineTo(36, -24); c.quadraticCurveTo(36, 28, 0, 48); c.quadraticCurveTo(-36, 28, -36, -24); c.fill();
     c.strokeStyle = '#7a1d14'; c.lineWidth = 5; c.stroke();
     c.beginPath(); c.arc(0, 0, 15, 0, 7); c.fillStyle = '#b3221a'; c.fill(); c.restore();
+    }
     // đường may sườn và gấu
     c.strokeStyle = 'rgba(0,0,0,.25)'; c.lineWidth = 4;
     for (const x of [256, 768]) { c.beginPath(); c.moveTo(x, 200); c.lineTo(x, h); c.stroke(); }
@@ -103,7 +171,9 @@ export function jacket(suit: string, trim: string, badge: string, skin: string, 
 }
 
 /** khuôn mặt chiếu thẳng từ phía trước; đơn vị vẽ là mét, gốc ở giữa đầu */
-export function face(skin: string, hair: string, soft: boolean, street = false, old = false) {
+/** strain: nghiến răng gồng sức; choke: trợn mắt há miệng; out: lịm đi */
+export type Mood = 'calm' | 'strain' | 'choke' | 'out';
+export function face(skin: string, hair: string, soft: boolean, street = false, old = false, mood: Mood = 'calm') {
   return paint(1024, 1024, c => {
     c.fillStyle = skin; c.fillRect(0, 0, 1024, 1024);
     overlay(c, GRIT, 1024, 1024, 1.5, 0.1);
@@ -117,6 +187,7 @@ export function face(skin: string, hair: string, soft: boolean, street = false, 
     for (const s of [-1, 1]) {
       blob(s * 0.044, -0.028, 0.026, 0.022, '#c4402a', soft ? 0.34 : 0.2);
       blob(s * 0.031, 0.014, 0.024, 0.018, '#5a2412', 0.5);
+      if (mood === 'calm') {
       // mắt
       c.save(); c.beginPath(); c.moveTo(s * 0.0165, 0.006); c.quadraticCurveTo(s * 0.028, 0.0205, s * 0.0455, 0.0125); c.quadraticCurveTo(s * 0.034, 0.0005, s * 0.0165, 0.006); c.fillStyle = '#f3ece2'; c.fill(); c.clip();
       el(s * 0.0305, 0.009, 0.0064, 0.0068, '#2c170d'); el(s * 0.0305, 0.009, 0.003, 0.0032, '#050303'); el(s * 0.0305 + 0.0022, 0.0118, 0.0014, 0.0014, '#fff');
@@ -126,13 +197,40 @@ export function face(skin: string, hair: string, soft: boolean, street = false, 
       // lông mày
       c.fillStyle = hair; c.beginPath(); c.moveTo(s * 0.013, 0.0245); c.quadraticCurveTo(s * 0.034, 0.038, s * 0.053, 0.0285);
       c.quadraticCurveTo(s * 0.034, soft ? 0.033 : 0.0305, s * 0.013, soft ? 0.0195 : 0.017); c.fill();
+      } else {
+        const brow = (x0: number, y0: number, mx: number, my: number, x1: number, y1: number) => { c.strokeStyle = hair; c.lineCap = 'round'; c.lineWidth = 0.0068; c.beginPath(); c.moveTo(s * x0, y0); c.quadraticCurveTo(s * mx, my, s * x1, y1); c.stroke(); };
+        const crease = (x0: number, y0: number, mx: number, my: number, x1: number, y1: number, w = 0.0014) => { c.strokeStyle = 'rgba(80,28,16,.6)'; c.lineCap = 'round'; c.lineWidth = w; c.beginPath(); c.moveTo(s * x0, y0); c.quadraticCurveTo(s * mx, my, s * x1, y1); c.stroke(); };
+        if (mood === 'choke') { // mắt trợn, tròng ngước lên, tia máu
+          c.save(); c.beginPath(); c.moveTo(s * 0.015, 0.006); c.quadraticCurveTo(s * 0.03, 0.03, s * 0.0475, 0.011); c.quadraticCurveTo(s * 0.032, -0.0085, s * 0.015, 0.006); c.fillStyle = '#f6e6dd'; c.fill(); c.clip();
+          c.strokeStyle = 'rgba(190,40,30,.55)'; c.lineWidth = 0.0006; for (let k = 0; k < 7; k++) { c.beginPath(); c.moveTo(s * 0.0475, 0.004 + k * 0.002); c.lineTo(s * (0.037 + (k % 3) * 0.002), 0.003 + k * 0.0022); c.stroke(); }
+          el(s * 0.0305, 0.0128, 0.0058, 0.0062, '#2c170d'); el(s * 0.0305, 0.0128, 0.0024, 0.0026, '#050303'); el(s * 0.0305 + 0.002, 0.0152, 0.0013, 0.0013, '#fff'); c.restore();
+          c.strokeStyle = '#1c0e09'; c.lineWidth = 0.0026; c.beginPath(); c.moveTo(s * 0.0145, 0.007); c.quadraticCurveTo(s * 0.03, 0.031, s * 0.0485, 0.012); c.stroke();
+          brow(0.014, 0.041, 0.034, 0.045, 0.053, 0.031); crease(0.016, -0.005, 0.03, -0.014, 0.047, -0.003); crease(0.0, 0.054, 0.02, 0.058, 0.036, 0.052); crease(0.022, -0.028, 0.036, -0.045, 0.035, -0.07, 0.0018);
+        } else if (mood === 'strain') { // nheo mắt, cau mày
+          c.strokeStyle = '#1c0e09'; c.lineCap = 'round'; c.lineWidth = 0.0042; c.beginPath(); c.moveTo(s * 0.016, 0.006); c.quadraticCurveTo(s * 0.03, 0.0125, s * 0.0465, 0.009); c.stroke();
+          c.strokeStyle = '#e9ddd0'; c.lineWidth = 0.0014; c.beginPath(); c.moveTo(s * 0.023, 0.0077); c.lineTo(s * 0.027, 0.0086); c.moveTo(s * 0.034, 0.0092); c.lineTo(s * 0.039, 0.0091); c.stroke();
+          brow(0.0125, 0.0165, 0.03, 0.027, 0.053, 0.0315); crease(0.005, 0.017, 0.006, 0.025, 0.005, 0.034, 0.002); crease(0.047, 0.009, 0.053, 0.012, 0.058, 0.017); crease(0.047, 0.007, 0.054, 0.006, 0.059, 0.003); crease(0.02, -0.001, 0.032, -0.006, 0.046, 0.001); crease(0.019, -0.027, 0.035, -0.04, 0.036, -0.064, 0.002);
+        } else { // nhắm nghiền
+          c.strokeStyle = '#1c0e09'; c.lineCap = 'round'; c.lineWidth = 0.0028; c.beginPath(); c.moveTo(s * 0.0155, 0.006); c.quadraticCurveTo(s * 0.031, -0.0035, s * 0.0465, 0.007); c.stroke();
+          brow(0.013, 0.027, 0.034, 0.033, 0.053, 0.023); crease(0.018, 0.014, 0.031, 0.018, 0.045, 0.013);
+        }
+      }
       blob(s * 0.0075, -0.0315, 0.004, 0.0028, '#3a120a', 0.9); // lỗ mũi
       blob(s * 0.014, -0.026, 0.006, 0.012, '#7c3218', 0.3);
     }
     blob(0, -0.082, 0.03, 0.008, '#6a2a16', 0.35);
+    if (mood === 'choke' || mood === 'out') { // há miệng, thấy răng trên và lưỡi
+      const w = mood === 'choke' ? 0.0205 : 0.0165, h = mood === 'choke' ? 0.0175 : 0.0085, y = -0.0615;
+      el(0, y, w + 0.004, h + 0.0045, '#a4503f'); c.save(); c.beginPath(); c.ellipse(0, y, w, h, 0, 0, 7); c.fillStyle = '#2a0a08'; c.fill(); c.clip();
+      c.fillStyle = '#efe6d6'; c.beginPath(); c.roundRect(-0.014, y + h - 0.0055, 0.028, 0.0058, 0.002); c.fill(); el(0, y - h * 0.75, w * 0.66, h * 0.7, '#c25a55'); c.restore();
+    } else if (mood === 'strain') { // nghiến răng
+      c.fillStyle = '#9a4c3a'; c.beginPath(); c.roundRect(-0.027, -0.0685, 0.054, 0.0185, 0.008); c.fill(); c.fillStyle = '#efe7d8'; c.beginPath(); c.roundRect(-0.0235, -0.0655, 0.047, 0.0125, 0.0045); c.fill();
+      c.strokeStyle = 'rgba(70,30,20,.75)'; c.lineWidth = 0.0009; c.beginPath(); c.moveTo(-0.0235, -0.0593); c.lineTo(0.0235, -0.0593); for (let k = -3; k <= 3; k++) { c.moveTo(k * 0.0062, -0.0655); c.lineTo(k * 0.0062, -0.053); } c.stroke();
+    } else {
     // môi
     c.fillStyle = soft ? '#b5483f' : '#a55a45';
     c.beginPath(); c.moveTo(-0.0225, -0.056); c.quadraticCurveTo(-0.008, -0.048, 0, -0.0515); c.quadraticCurveTo(0.008, -0.048, 0.0225, -0.056); c.quadraticCurveTo(0, -0.071, -0.0225, -0.056); c.fill();
+    }
     if (street) {
       // vết cắt ngang lông mày, râu lún phún và băng dán sống mũi
       c.strokeStyle = skin; c.lineWidth = 0.003; c.beginPath(); c.moveTo(0.041, 0.041); c.lineTo(0.037, 0.024); c.stroke();
@@ -147,6 +245,7 @@ export function face(skin: string, hair: string, soft: boolean, street = false, 
       for (const y of [0.046, 0.054, 0.062]) line(-0.034, y, 0, y + 0.005, 0.034, y);
       for (const s of [-1, 1]) { line(s * 0.017, -0.028, s * 0.031, -0.04, s * 0.032, -0.058); line(s * 0.02, -0.002, s * 0.032, -0.0075, s * 0.045, 0); for (const d of [-0.006, 0, 0.006]) line(s * 0.05, 0.012 + d * 0.4, s * 0.055, 0.012 + d, s * 0.061, 0.011 + d * 1.6); }
     }
+    if (mood !== 'calm') return;
     c.strokeStyle = '#4c1810'; c.lineWidth = 0.0018; c.beginPath(); c.moveTo(-0.022, -0.056); c.quadraticCurveTo(0, -0.0595, 0.022, -0.056); c.stroke();
   });
 }

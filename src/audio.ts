@@ -1,7 +1,9 @@
-/** Âm thanh tổng hợp bằng WebAudio, không cần tệp ngoài. */
+/** Âm thanh: tiếng đòn và nhạc tổng hợp bằng WebAudio; riêng giọng nói là tệp thu sẵn. */
 import { Music } from './music';
 import type { TrackId } from './score';
+import type { CharId } from './sim/chars';
 import type { Sim } from './sim/sim';
+import { cues, Voices } from './voice';
 
 let ctx: AudioContext | null = null, out: GainNode, noise: AudioBuffer;
 export let muted = false;
@@ -13,12 +15,27 @@ export function toggleMusic() {
   musicOn = !musicOn;
   try { localStorage.setItem(STORE, musicOn ? '1' : '0'); } catch { /* chỉ giữ trong phiên này */ }
 }
+const VOICE = 'vo-dai-viet:voice';
+export let voiceOn = true;
+try { voiceOn = localStorage.getItem(VOICE) !== '0'; } catch { /* chế độ riêng tư */ }
+export function toggleVoice() {
+  voiceOn = !voiceOn; if (!voiceOn) voices?.hush();
+  try { localStorage.setItem(VOICE, voiceOn ? '1' : '0'); } catch { /* chỉ giữ trong phiên này */ }
+}
+let voices: Voices | null = null, cast: CharId[] = [];
+/** tải trước giọng của những người sắp lên sàn */
+export function castVoices(ids: CharId[]) { cast = [...ids]; if (voiceOn) voices?.prepare(cast); }
+/** câu chào khi được chọn */
+export function greet(id: CharId, side: 0 | 1) { if (voiceOn) void voices?.say({ who: id, key: 'pick', side }); }
+export function talk(sim: Sim) { if (voiceOn && voices) for (const c of cues(sim)) void voices.say(c, c.side === 1 && sim.f[0].char === sim.f[1].char); }
+export const spoken = () => voices?.spoken ?? [];
 let band: Music | null = null;
 /** nhạc nền; gọi mỗi khung hình. quiet = nhỏ lại khi tạm dừng */
 export function music(track: TrackId, tense: boolean, quiet: boolean) {
   if (!ctx || ctx.state !== 'running') return;
+  voices?.update();
   band ??= new Music(ctx, out, noise);
-  band.update(track, tense, !musicOn ? 0 : quiet ? 0.4 : 1);
+  band.update(track, tense, !musicOn ? 0 : quiet ? 0.4 : voices && voices.talk > ctx.currentTime ? 0.55 : 1);
 }
 /** rời thẻ trình duyệt thì im hẳn, quay lại thì chơi tiếp */
 document.addEventListener('visibilitychange', () => { if (ctx) void (document.hidden ? ctx.suspend() : ctx.resume()); });
@@ -32,6 +49,7 @@ export function unlock() {
   noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
   const d = noise.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  voices = new Voices(ctx, out); if (voiceOn) voices.prepare(cast);
 }
 export function toggleMute() { muted = !muted; if (ctx) out.gain.value = muted ? 0 : 0.5; return muted; }
 
@@ -78,6 +96,11 @@ export function play(sim: Sim) {
         else if (e.what === 'cough') { hiss(850, 2.2, 0.1, 0.5, 420); tone(230, 130, 0.09, 0.25, 'sawtooth'); hiss(700, 2.2, 0.12, 0.4, 360, 'bandpass', 0.13); }
         else { hiss(1300, 1, 0.22, 0.6, 300); tone(300, 90, 0.2, 0.3, 'sawtooth'); }
         break;
+      case 'lock':
+        if (e.what === 'snap') { for (const [f, d] of [[1500, 0], [900, 0.03], [1250, 0.055]]) { hiss(f * 2, 2.5, 0.035, 0.75, f, 'bandpass', d); tone(f / 2, f / 5, 0.05, 0.35, 'square', d); } tone(140, 50, 0.22, 0.7); }
+        else if (e.what === 'tap') { tone(180, 90, 0.06, 0.4); hiss(1500, 1.4, 0.04, 0.3, 700); }
+        else { hiss(650, 3, 0.2, 0.32, 1300); tone(150, 105, 0.16, 0.24, 'triangle'); }
+        break;
       case 'choke':
         if (e.what === 'beat') { hiss(700, 3, 0.16, 0.3, 1500); tone(170, 120, 0.12, 0.2, 'triangle'); }
         else hiss(900, 1.2, 0.4, 0.4, 3600);
@@ -88,6 +111,12 @@ export function play(sim: Sim) {
         else if (e.what === 'charge') { tone(70, 640, 0.7, 0.16, 'sawtooth'); hiss(1800, 2, 0.7, 0.2, 7000); }
         else if (e.what === 'lock') tone(880, 1300, 0.12, 0.18, 'square');
         else hiss(6000, 0.8, 0.3, 0.45, 900);
+        break;
+      case 'mob':
+        if (e.what === 'call') { drum(0, 0.8); drum(0.18, 0.8); drum(0.36, 1); }
+        else if (e.what === 'enter') for (let i = 0; i < 11; i++) drum(0.1 + i * 0.12, 0.35 + i * 0.05);
+        else if (e.what === 'rush') { hiss(500, 0.9, 0.6, 0.4, 2600); for (let i = 0; i < 5; i++) drum(i * 0.12, 0.6); }
+        else if (e.what === 'lock') tone(880, 1300, 0.12, 0.18, 'square');
         break;
       case 'crew':
         if (e.what === 'call') for (let i = 0; i < 12; i++) { drum(i * 0.25, i % 2 ? 0.35 : 0.65); hiss(700, 1.4, 0.12, 0.2, 2200, 'bandpass', i * 0.25 + 0.12); }

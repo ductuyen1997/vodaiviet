@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AI } from '../src/sim/ai';
 import type { CharId } from '../src/sim/chars';
 import { MOVES, total, type MoveId } from '../src/sim/moves';
-import { CLIMB, CLINCH, JOLT, MAX_HP, NO_INPUT, RING, Sim, SQUAD, type Input } from '../src/sim/sim';
+import { CLIMB, CLINCH, JOLT, MAX_HP, NO_INPUT, RING, SCISSOR, SCISSOR_ARM, Sim, SQUAD, type Input } from '../src/sim/sim';
 
 const I = (o: Partial<Input> = {}): Input => ({ ...NO_INPUT, ...o });
 
@@ -130,10 +130,28 @@ describe('phản đòn, vật, bước ngang', () => {
   });
 });
 
-describe('tuyệt chiêu kẹp cổ', () => {
+describe('tuyệt chiêu đạp ống đồng', () => {
   const S = { p: true, k: true };
+  it('P+K: đạp trúng cẳng chân, ngã; đứng thủ không đỡ được, ngồi thủ thì đỡ, bước ngang thì né', () => {
+    for (const def of [{}, { g: true }]) { const s = ready(1.5); tap(s, S, def, 100); expect(s.last?.move).toBe('shinK'); expect(s.f[1].hp).toBe(MAX_HP - MOVES.shinK.damage); }
+    const g = ready(1.5); tap(g, S, { g: true, d: true }, 100); expect(g.f[1].hp).toBe(MAX_HP); expect(g.last?.result).toBe('guard');
+    const u = ready(1.5); run(u, 14, S); run(u, 1, {}, { u: true }); run(u, 90); expect(u.f[1].hp).toBe(MAX_HP);
+    expect(MOVES.shinK.damage).toBeLessThan(MOVES.scissor.damage);
+  });
+});
+
+describe('tuyệt chiêu kẹp cổ', () => {
+  const S = { p: true, k: true, g: true };
+  it('quật ngã rồi tự đấm bồi đúng một cú khi đối thủ còn nằm; bấm dậy sớm cũng không thoát; mỗi hiệp một lần', () => {
+    for (const [x, z] of [[0, 0], [-4, 3], [3, -4]]) {
+      const s = ready(1.5); for (const f of s.f) { f.x += x; f.z += z; }
+      const pounds: string[] = []; run(s, 2, S);
+      for (let i = 0; i < 260; i++) { s.step(I(), I({ g: i % 4 < 2, p: i % 6 === 0 && s.f[1].state === 'down' })); for (const e of s.events) if (e.type === 'pound') pounds.push(s.f[1].state); if (s.f[0].t === SCISSOR.punch - 1 && s.f[0].state === 'throwing') expect(s.f[1].hp).toBe(MAX_HP - MOVES.scissor.damage + SCISSOR.extra); }
+      expect(pounds, `${x},${z}`).toEqual(['down']); expect(s.f[1].hp).toBe(MAX_HP - MOVES.scissor.damage); expect(s.f[0].rides).toBe(0);
+    }
+  });
   it('trúng người đứng: quật ngã, cả hai trở lại bình thường', () => {
-    const s = ready(1.5); tap(s, S, {}, 110);
+    const s = ready(1.5); tap(s, S, {}, 170);
     expect(s.last).toMatchObject({ move: 'scissor', result: 'throw' });
     expect(s.f[1].hp).toBe(MAX_HP - MOVES.scissor.damage);
     expect(s.f[0].y).toBe(0);
@@ -141,7 +159,7 @@ describe('tuyệt chiêu kẹp cổ', () => {
     expect(s.f.every(f => s.isNeutral(f))).toBe(true);
   });
   it('bấm lệch nhau 2 khung vẫn ra', () => {
-    for (const [a, b] of [[{ p: true }, S], [{ k: true }, S]]) {
+    for (const [a, b] of [[{ p: true }, S], [{ k: true }, S], [{ p: true, k: true }, S]]) {
       const s = ready(1.5); run(s, 2, a); run(s, 2, b); run(s, 90);
       expect(s.last?.move).toBe('scissor');
     }
@@ -157,10 +175,22 @@ describe('tuyệt chiêu kẹp cổ', () => {
     expect(s.f.every(f => s.isNeutral(f))).toBe(true);
     expect(s.f[0].hp).toBe(s.f[1].hp);
   });
-  it('quật văng khỏi mép là thua hiệp', () => {
+  it('sát mép: cổ bị khóa nên không văng thẳng ra, nhưng thân đổ ngang qua mép thì rơi', () => {
     const s = ready(); s.f[0].x = RING - 1.7; s.f[1].x = RING - 0.3;
-    tap(s, S, {}, 110);
-    expect(s.overReason).toBe('ringout');
+    tap(s, S, {}, 170);
+    expect(s.overReason).toBe(null); expect(s.f[1].hp).toBe(MAX_HP - MOVES.scissor.damage);
+    const e = ready(1.5); for (const f of e.f) f.z = -RING + 0.3;
+    tap(e, S, {}, 110);
+    expect(e.overReason).toBe('ringout');
+  });
+  it('hai chân khóa cổ từ lúc vật tới hết cú đấm: người đánh ở yên sát cổ đối thủ', () => {
+    const s = ready(1.5); run(s, 2, S); let n = 0;
+    for (let i = 0; i < 170; i++) {
+      run(s, 1); const [a, o] = s.f;
+      if (a.state !== 'throwing' || o.state !== 'down' || a.t > SCISSOR.release) continue;
+      n++; expect(Math.hypot(o.x - Math.sin(o.face) * SCISSOR_ARM - a.x, o.z - Math.cos(o.face) * SCISSOR_ARM - a.z)).toBeLessThan(0.75);
+    }
+    expect(n).toBeGreaterThan(40);
   });
 });
 
@@ -249,7 +279,7 @@ describe('Tú Phố', () => {
     expect(s.f[1].hp).toBe(MAX_HP);
   });
   it('giữ nguyên nhân vật qua các hiệp; đấu cân với Lam khi cùng độ khó', () => {
-    let tu = 0; const n = 120;
+    let tu = 0; const n = 360;
     for (let i = 1; i <= n; i++) {
       const flip = i % 2, s = new Sim(false, flip ? ['tu', 'lam'] : ['lam', 'tu']), a = new AI(s, 0, 1, i * 31), b = new AI(s, 1, 1, i * 977 + 5);
       for (let k = 0; k < 60000 && s.phase !== 'matchEnd'; k++) s.step(a.next(), b.next());
@@ -259,7 +289,7 @@ describe('Tú Phố', () => {
     }
     console.log(`Tú thắng Lam ${tu}/${n}`);
     expect(tu / n).toBeGreaterThan(0.35); expect(tu / n).toBeLessThan(0.65);
-  });
+  }, 20000);
 });
 
 describe('Somchai', () => {
@@ -300,7 +330,7 @@ describe('Somchai', () => {
     const s = vs(1); run(s, 2, X); run(s, 2, {}, { p: true }); run(s, 60); expect(s.f[1].hp).toBe(MAX_HP); expect(s.f[0].hp).toBeLessThan(MAX_HP);
   });
   it.each(['lam', 'tu', 'bay'] as const)('đấu cân với %s khi cùng độ khó', foe => {
-    let won = 0; const n = 120;
+    let won = 0; const n = 360;
     for (let i = 1; i <= n; i++) {
       const s = new Sim(false, i % 2 ? ['som', foe] : [foe, 'som']), a = new AI(s, 0, 1, i * 31), b = new AI(s, 1, 1, i * 977 + 5);
       for (let k = 0; k < 60000 && s.phase !== 'matchEnd'; k++) s.step(a.next(), b.next());
@@ -410,7 +440,7 @@ describe('Thầy Bảy', () => {
     expect(s.overReason).toBe('ko'); expect(s.f[0].wins).toBe(1);
   });
   it.each(['lam', 'tu'] as const)('đấu cân với %s khi cùng độ khó', foe => {
-    let won = 0; const n = 120;
+    let won = 0; const n = 360;
     for (let i = 1; i <= n; i++) {
       const s = new Sim(false, i % 2 ? ['bay', foe] : [foe, 'bay']), a = new AI(s, 0, 1, i * 31), b = new AI(s, 1, 1, i * 977 + 5);
       for (let k = 0; k < 60000 && s.phase !== 'matchEnd'; k++) s.step(a.next(), b.next());

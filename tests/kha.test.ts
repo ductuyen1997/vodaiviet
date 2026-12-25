@@ -72,7 +72,7 @@ describe('Khá Bảnh', () => {
   });
 
   it.each(['lam', 'som', 'tu', 'bay'] as const)('đấu cân với %s khi cùng độ khó', foe => {
-    let won = 0; const n = 120;
+    let won = 0; const n = 360;
     for (let i = 1; i <= n; i++) {
       const s = new Sim(false, i % 2 ? ['kha', foe] : [foe, 'kha']), a = new AI(s, 0, 1, i * 31), b = new AI(s, 1, 1, i * 977 + 5);
       for (let k = 0; k < 60000 && s.phase !== 'matchEnd'; k++) s.step(a.next(), b.next());

@@ -5,7 +5,7 @@ import '@fontsource/be-vietnam-pro/latin-700.css';
 import '@fontsource/be-vietnam-pro/vietnamese-500.css';
 import '@fontsource/be-vietnam-pro/vietnamese-700.css';
 import './style.css';
-import { engine, music, musicOn, play, toggleMusic, toggleMute, unlock } from './audio';
+import { castVoices, engine, greet, music, musicOn, play, spoken, talk, toggleMusic, toggleMute, toggleVoice, unlock, voiceOn } from './audio';
 import { clearInput, endFrame, listen, readInput } from './input';
 import { ACTIONS, defaults, keyName, keyNames, load, PROFILES, rebind, RESERVED, save, type Action, type Profile } from './keys';
 import { View, type Quality } from './render/view';
@@ -58,6 +58,7 @@ function start(m: Mode, lv: Level = level) {
   if (m !== 'demo') closeMenu();
   clearInput();
   inputDelay = 8; // phím Enter vừa chọn trình đơn không lọt vào trận
+  if (m !== 'demo') { castVoices(chars); play(sim); talk(sim); announce(); } // bước đầu tiên sẽ xóa sự kiện mở hiệp 1
 }
 
 function dummyInput(): Input {
@@ -72,7 +73,7 @@ function tick() {
   sim.step(p1, p2);
   endFrame();
   view.handle(sim);
-  if (mode !== 'demo') { play(sim); announce(); }
+  if (mode !== 'demo') { play(sim); talk(sim); announce(); }
   // người thắng hiệp đứng chào
   if (winner !== null && sim.phase !== 'fight') {
     const f = sim.f[winner];
@@ -113,6 +114,12 @@ function announce() {
       if (e.what === 'call') note(e.who, 'Đồ đệ đâu!');
       else if (e.what === 'enter') note(e.who, 'Dạ, có!');
       else if (e.what === 'charge') note((1 - e.who) as 0 | 1, 'Rời khỏi vòng điện!');
+    }
+    else if (e.type === 'mob') {
+      if (e.what === 'call') note(e.who, 'Chú tiểu đâu, lên!');
+      else if (e.what === 'enter') note(e.who, 'Mô Phật, có chúng con đây!');
+      else if (e.what === 'rush') note((1 - e.who) as 0 | 1, 'Bước ngang hoặc đứng thủ!');
+      else if (e.what === 'miss') note(e.who, 'Hụt rồi!');
     }
     else if (e.type === 'crew') {
       const foe = (1 - e.who) as 0 | 1;
@@ -186,6 +193,10 @@ const musicItem = (): Item => {
   const text = () => `Nhạc nền: ${musicOn ? 'Bật' : 'Tắt'}`;
   return { text: text(), go: b => { toggleMusic(); b.textContent = text(); } };
 };
+const voiceItem = (): Item => {
+  const text = () => `Giọng nói: ${voiceOn ? 'Bật' : 'Tắt'}`;
+  return { text: text(), go: b => { toggleVoice(); castVoices(picks); b.textContent = text(); } };
+};
 let back: (() => void) | null = null;
 const goBack = (f: () => void) => { back = f; };
 function openMenu(html: string, items: Item[], opts: { wide?: boolean; back?: () => void; hint?: string } = {}) {
@@ -210,6 +221,7 @@ function mainMenu() {
     { text: 'Phím điều khiển', go: () => keyMenu(mainMenu) },
     { text: 'Đồ họa', go: () => gfxMenu(mainMenu) },
     musicItem(),
+    voiceItem(),
   ], { hint: 'Chọn bằng ↑ ↓ và Enter. Bấm M để tắt hoặc bật tiếng.' });
 }
 function levelMenu() {
@@ -229,7 +241,7 @@ function selectMenu(m: 'cpu' | 'duo' | 'train', lv: Level = level, who: 0 | 1 = 
     picks[who] = id;
     sim = new Sim(true, picks);
     Object.assign(sim.f[0], { x: -0.85, face: 0.3 }); Object.assign(sim.f[1], { x: 0.85, face: -0.3 });
-    view.setCharacters(picks);
+    view.setCharacters(picks); castVoices(picks);
     menu.querySelectorAll('.role').forEach((r, i) => (r.querySelector('b')!.textContent = CHARS[picks[i]].name));
   };
   const bar = (label: string, n: number) => `<span class="stat">${label}<i style="--n:${n}"></i></span>`;
@@ -244,7 +256,7 @@ function selectMenu(m: 'cpu' | 'duo' | 'train', lv: Level = level, who: 0 | 1 = 
   menu.querySelectorAll<HTMLButtonElement>('.card').forEach(b => {
     const id = b.dataset.id as CharId | undefined;
     if (id) { b.onfocus = b.onpointerenter = () => { if (picks[who] !== id) show(id); }; }
-    b.onclick = () => { show(id ?? CHAR_IDS[Math.floor(Math.random() * CHAR_IDS.length)]); next(); };
+    b.onclick = () => { show(id ?? CHAR_IDS[Math.floor(Math.random() * CHAR_IDS.length)]); greet(picks[who], who); next(); };
   });
   show(picks[who]);
   menu.querySelector<HTMLButtonElement>(`[data-id=${picks[who]}]`)!.focus({ preventScroll: true });
@@ -258,6 +270,7 @@ function pauseMenu() {
     { text: 'Phím điều khiển', go: () => keyMenu(pauseMenu) },
     { text: 'Đồ họa', go: () => gfxMenu(pauseMenu) },
     musicItem(),
+    voiceItem(),
     { text: mode === 'train' ? 'Về vị trí đầu' : 'Đấu lại', go: () => start(mode) },
     { text: 'Chọn nhân vật', go: () => selectMenu(mode as 'cpu' | 'duo' | 'train', level) },
     { text: 'Về trình đơn chính', go: mainMenu },
@@ -396,4 +409,4 @@ mainMenu();
 requestAnimationFrame(loop);
 
 // tiện gỡ lỗi khi chạy `npm run dev`
-if (import.meta.env.DEV) Object.assign(window, { game: { get sim() { return sim; }, start, view, setPaused(v: boolean) { paused = v; }, tick } });
+if (import.meta.env.DEV) Object.assign(window, { game: { get sim() { return sim; }, start, view, setPaused(v: boolean) { paused = v; }, tick, spoken } });

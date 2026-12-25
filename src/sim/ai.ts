@@ -1,7 +1,7 @@
 /** Máy đối thủ: chỉ "bấm phím" như người chơi, có độ trễ phản xạ, không gian lận chỉ số. */
 import { CHARS } from './chars';
 import { MOVES, total } from './moves';
-import { CREW, hasPole, NO_INPUT, RING, setOf, SPEAR, SQUAD, type Input, type Sim } from './sim';
+import { MOB, CREW, hasPole, NO_INPUT, RING, setOf, SPEAR, SQUAD, type Input, type Sim } from './sim';
 
 type Rel = Partial<{ f: boolean; b: boolean; u: boolean; d: boolean; p: boolean; k: boolean; g: boolean }>;
 export type Level = 0 | 1 | 2;
@@ -82,6 +82,19 @@ export class AI {
       return;
     }
 
+    if (sim.mob && sim.mob.phase !== 'leave') {
+      // chú tiểu xông tới: bước ngang ra khỏi vòng vây hoặc đứng thủ
+      const q = sim.mob;
+      if (q.phase === 'rush' && q.owner !== this.id && q.t >= MOB.lock) {
+        const mark = sim.frame - q.t;
+        if (this.seen !== mark && free) { this.seen = mark; this.q = []; if (this.rnd() < cfg.guard * 0.8) this.hold({ g: true }, MOB.hit - MOB.lock + 4); }
+        return;
+      }
+      if (sim.cutscene || q.owner === this.id) { this.q = []; return; }
+      if (free && !this.q.length) this.hold({}, 4);
+      return;
+    }
+
     if (sim.crew && sim.crew.phase !== 'leave') {
       // chai vừa nhắm xong: bước ngang khỏi đường ném
       const q = sim.crew;
@@ -135,8 +148,9 @@ export class AI {
 
     if (!free || this.q.length) return;
 
-    if (CHARS[me.char].set.X === 'climb') {
-      if (me.rides > 0 && dist > 1 && dist < 2.1 && this.sim.isNeutral(op) && !op.low && this.rnd() < 0.05) return this.press({ p: true, k: true, g: true });
+    const grab = CHARS[me.char].set.X;
+    if (grab === 'climb' || grab === 'scissor' || grab === 'rnc') {
+      if (me.rides > 0 && dist > 1 && dist < 2.1 && this.sim.isNeutral(op) && !op.low && this.rnd() < (grab === 'scissor' ? 0.01 : grab === 'rnc' ? 0.03 : 0.05)) return this.press({ p: true, k: true, g: true });
     } else if (setOf(me).X && me.rides > 0 && op.state !== 'air' && (op.state === 'down' ? op.t < 12 && this.rnd() < 0.2 : dist > 2.6 && this.rnd() < 0.12)) {
       this.press({ p: true, k: true, g: true });
       return;
@@ -163,7 +177,7 @@ export class AI {
       if (dist < 1.15 && !op.low) return this.press(r < 0.5 ? { p: true, g: true } : { b: true, p: true, g: true });
       return dist > 1.6 ? this.tap2({ f: true }) : this.hold(dist > 1.1 ? { f: true } : {}, 6);
     }
-    if (hasPole(me) && dist > 1.7 && !op.low && this.rnd() < (dist > 2.6 ? 0.1 : 0.025)) { this.q.push({ b: true }, { b: true }, {}, { f: true }, { f: true, p: true }, {}); return; }
+    if (hasPole(me) && dist > 1.7 && !op.low && this.rnd() < (dist > 2.6 ? 0.04 : 0.008) * (CHARS[op.char].palm ? 2.5 : 1)) { this.q.push({ b: true }, { b: true }, {}, { f: true }, { f: true, p: true }, {}); return; }
     const lost = this.sim.spears[this.id];
     if (lost?.phase === 'rest') {
       // tay không: đối thủ ở xa thì đi nhặt dao, ở gần thì vừa đánh vừa tìm cách nhặt
@@ -191,6 +205,16 @@ export class AI {
       if (r < 0.3) { this.press({ k: true }); return this.hold({}, 6); }
       if (r < 0.48 && edge > 1.2) return this.tap2({ b: true });
     }
+    if (CHARS[me.char].cot && dist > 1.25 && dist < 2.5) {
+      // gậy dài hơn tay: đứng tầm gậy mà gõ, xa hơn thì lăn võng tới húc
+      if (dist < 1.85) {
+        if (r < 0.2) { this.combo(this.rnd() < 0.5 ? 'p' : 'k'); return; }
+        if (r < 0.36) { this.press({ f: true, p: true }); return this.hold({}, cfg.idle); }
+        if (r < 0.44) { this.press({ d: true, p: true }); return this.hold({}, cfg.idle); }
+        if (r < 0.5) { this.press({ b: true, k: true }); return this.hold({}, cfg.idle); }
+      } else if (r < 0.1) { this.press({ p: true, k: true }); return; }
+      else if (r < 0.24) { this.press({ f: true, k: true }); return this.hold({}, cfg.idle); }
+    }
     if (CHARS[me.char].palm && dist > 1.35 && dist < 2.4) {
       // tầm xa của chưởng: đẩy khí chặn đường, vừa tầm thì quăng đai
       if (dist < 1.95 && r < 0.09) { this.press({ p: true, k: true }); return; }
@@ -205,6 +229,7 @@ export class AI {
       else this.press({ p: true, k: true });
       return;
     }
+    if (setOf(me).S === 'armbar' && dist > 0.9 && dist < 1.9 && !op.low && r > 0.95) return this.press({ p: true, k: true });
     if (dist > 2.3) {
       if (r < 0.45) this.tap2({ f: true }); else if (r < 0.85) this.hold({ f: true }, 14); else this.hold({}, cfg.idle);
     } else if (dist > 1.35) {

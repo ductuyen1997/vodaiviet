@@ -95,7 +95,7 @@ td:last-child { text-align: right; }
 .role { padding: 6px 14px; background: rgb(31 19 16 / .8); border-bottom: 4px solid transparent; }
 .role span { display: block; font-size: 14px; } .role b { font: 400 22px/1.4 var(--display); }
 .role:last-child { text-align: right; } .role.now { border-color: var(--vang); color: var(--vang); }
-.list.cards { display: grid; grid-template-columns: repeat(5, minmax(0, 230px)) 96px; gap: 10px; width: 100%; justify-content: center; margin-top: 34vh; }
+.list.cards { display: grid; grid-template-columns: repeat(7, minmax(0, 220px)) 76px; gap: 10px; width: 100%; justify-content: center; margin-top: 34vh; }
 .list .card { min-width: 0; width: 100%; display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; background: rgb(48 30 25 / .95); font: 500 14px/1.45 var(--text); border-top: 5px solid #6b4a3d; }
 .card strong { font: 400 23px/1.3 var(--display); } .card em { font-style: normal; font-weight: 700; color: var(--vang); }
 .card .about { min-height: 2.9em; margin-bottom: 4px; }
@@ -104,5 +104,7 @@ td:last-child { text-align: right; }
 .stat { display: grid; grid-template-columns: 78px 1fr; align-items: center; }
 .stat i { height: 8px; background: linear-gradient(90deg, var(--vang) calc(var(--n) * 20%), rgb(0 0 0 / .4) 0); }
 .select .hint { margin-top: 10px; }
+@media (max-width: 1400px) { .list.cards { gap: 6px; } .list .card { padding: 10px; } .card strong { font-size: 19px; } .card .about { display: none; } .stat { grid-template-columns: 70px 1fr; } }
 @media (max-width: 860px) { .list.cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .card .about { display: none; } }
 @media (max-height: 640px) { .card .about { display: none; } .list.cards { margin-top: 24vh; } }
+@media (max-height: 780px) { .panel:not(.wide) .list { gap: 5px; } .panel:not(.wide) .list button { padding: 6px 20px; font-size: 18px; } .panel h1 { font-size: clamp(40px, 7vw, 68px); } }
