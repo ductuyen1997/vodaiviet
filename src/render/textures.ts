@@ -388,20 +388,41 @@ export const puff = () => paint(128, 128, c => {
 });
 
 /** áo thun đường phố: cổ tròn, chữ PHỐ lớn trước ngực và sau lưng */
-export function tee(base: string, ink: string, skin: string, shade: HTMLCanvasElement, [big, small]: [string, string] = ['PHỐ', 'KHÔNG NGÁN AI']) {
+export function tee(base: string, ink: string, skin: string, shade: HTMLCanvasElement, [big, small]: [string, string] = ['PHỐ', 'KHÔNG NGÁN AI'], /** in ngược cho người trồng chuối */ flip = false) {
   return paint(1024, 1024, (c, w, h) => {
     c.fillStyle = base; c.fillRect(0, 0, w, h);
     c.globalCompositeOperation = 'multiply'; c.drawImage(shade, 0, 0, w, h); c.globalCompositeOperation = 'source-over';
     c.fillStyle = skin; c.beginPath(); c.ellipse(512, 0, 150, 120, 0, 0, 7); c.fill();
     c.strokeStyle = 'rgba(0,0,0,.55)'; c.lineWidth = 26; c.stroke(); c.strokeStyle = ink; c.lineWidth = 5; c.stroke();
     const print = (x: number) => {
+      c.save(); if (flip) { c.translate(x, 470); c.rotate(Math.PI); c.translate(-x, -470); }
       c.save(); c.translate(x, 430); c.rotate(-0.07); c.textAlign = 'center'; c.fillStyle = ink; c.font = '128px Bungee, sans-serif'; c.scale(0.8, 1.25); c.fillText(big, 0, 40, 330);
-      c.restore(); c.fillStyle = '#e23b2a'; c.fillRect(x - 100, 500, 200, 13); c.fillStyle = ink; c.font = '700 30px "Be Vietnam Pro", sans-serif'; c.textAlign = 'center'; c.fillText(small, x, 556);
+      c.restore(); c.fillStyle = '#e23b2a'; c.fillRect(x - 100, 500, 200, 13); c.fillStyle = ink; c.font = '700 30px "Be Vietnam Pro", sans-serif'; c.textAlign = 'center'; c.fillText(small, x, 556, 330); c.restore();
     };
     print(512); print(0); print(w);
     overlay(c, GRIT, w, h, 1.5, 0.16);
   });
 }
+
+/** áo xiếc: ngực và vai để trần, thân áo lấp lánh kim sa, sao và viền vàng */
+export const sequins = (dress: string, trim: string, skin: string) => paint(1024, 1024, (c, w, h) => {
+  c.fillStyle = skin; c.fillRect(0, 0, w, h);
+  // từ trên xuống: vai trần, đường viền cổ hình tim ở trước, ngang ở lưng
+  const top = (x: number) => { const u = Math.abs(x / w - 0.5) * 2; return 262 + 34 * Math.exp(-((u / 0.05) ** 2)) - 26 * Math.exp(-(((u - 0.13) / 0.09) ** 2)) + 40 * u; };
+  c.fillStyle = dress; c.beginPath(); c.moveTo(0, h); for (let x = 0; x <= w; x += 8) c.lineTo(x, top(x)); c.lineTo(w, h); c.fill();
+  const r = rng(31); c.save(); c.clip();
+  for (let i = 0; i < 5200; i++) { const x = r() * w, y = 220 + r() * 804; c.fillStyle = r() < 0.3 ? 'rgba(255,255,255,.5)' : r() < 0.5 ? 'rgba(0,0,0,.2)' : 'rgba(255,190,210,.35)'; c.beginPath(); c.arc(x, y, 2.6, 0, 7); c.fill(); }
+  c.fillStyle = trim; for (const [x, y, s] of [[512, 470, 44], [430, 580, 24], [594, 580, 24], [512, 660, 20], [0, 480, 40], [w, 480, 40], [256, 540, 22], [768, 540, 22]]) { c.beginPath(); for (let i = 0; i < 10; i++) { const a = (i * Math.PI) / 5 - Math.PI / 2, q = i % 2 ? s * 0.42 : s; c.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } c.fill(); }
+  c.restore(); c.strokeStyle = trim; c.lineWidth = 13; c.beginPath(); for (let x = 0; x <= w; x += 8) c.lineTo(x, top(x)); c.stroke();
+  for (const x of [372, 652, 90, 934]) { c.beginPath(); c.moveTo(x, top(x)); c.lineTo(x, 60); c.stroke(); } // dây áo
+});
+
+/** thẻ nhân viên của Anh IT */
+export const badgeCard = () => paint(192, 256, (c, w, h) => {
+  c.fillStyle = '#f6f7f9'; c.fillRect(0, 0, w, h); c.fillStyle = '#2f6fd0'; c.fillRect(0, 0, w, 52); c.fillStyle = '#fff'; c.textAlign = 'center'; c.font = '700 30px "Be Vietnam Pro", sans-serif'; c.fillText('PHÒNG IT', w / 2, 38);
+  c.fillStyle = '#cfa07a'; c.beginPath(); c.arc(w / 2, 118, 34, 0, 7); c.fill(); c.fillStyle = '#241a16'; c.beginPath(); c.arc(w / 2, 108, 36, Math.PI, 0); c.fill(); c.strokeStyle = '#111'; c.lineWidth = 5; c.strokeRect(w / 2 - 30, 112, 24, 16); c.strokeRect(w / 2 + 6, 112, 24, 16);
+  c.fillStyle = '#22252c'; c.font = '700 34px "Be Vietnam Pro", sans-serif'; c.fillText('ANH IT', w / 2, 200); for (let i = 0; i < 26; i++) c.fillRect(24 + i * 5.6, 216, i % 3 ? 2 : 4, 26);
+});
 
 /** quần jean bạc màu, rách gối */
 export const jeans = (base: string, skin: string) => paint(512, 1024, (c, w, h) => {

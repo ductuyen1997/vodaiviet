@@ -1,7 +1,7 @@
 /** Máy đối thủ: chỉ "bấm phím" như người chơi, có độ trễ phản xạ, không gian lận chỉ số. */
 import { CHARS } from './chars';
 import { MOVES, total } from './moves';
-import { MOB, CREW, hasPole, NO_INPUT, RING, setOf, SPEAR, SQUAD, type Input, type Sim } from './sim';
+import { SWOOP, BOT, MOB, CREW, hasPole, NO_INPUT, RING, setOf, SPEAR, SQUAD, type Input, type Sim } from './sim';
 
 type Rel = Partial<{ f: boolean; b: boolean; u: boolean; d: boolean; p: boolean; k: boolean; g: boolean }>;
 export type Level = 0 | 1 | 2;
@@ -82,6 +82,32 @@ export class AI {
       return;
     }
 
+    if (sim.swoop && sim.swoop.phase !== 'leave') {
+      // người đu dây vừa chốt hướng: bước ngang khỏi đường lao, hoặc đứng thủ
+      const q = sim.swoop;
+      if (q.owner !== this.id && (q.phase === 'fly' || (q.phase === 'aim' && q.t >= SWOOP.lock))) {
+        const mark = sim.frame - q.t;
+        if (q.phase === 'aim' && this.seen !== mark && free) { this.seen = mark; this.q = this.rnd() < cfg.guard * 0.7 ? [{}, {}, {}, {}, {}, {}, {}, {}, { u: true }] : []; if (!this.q.length && this.rnd() < cfg.guard) this.hold({ g: true }, SWOOP.fire - SWOOP.lock + SWOOP.fly); }
+        return;
+      }
+      if (sim.cutscene || q.owner === this.id) { this.q = []; return; }
+      if (free && !this.q.length) this.hold({}, 4);
+      return;
+    }
+
+    if (sim.bot && sim.bot.phase !== 'leave') {
+      // robot vừa chốt hướng ngắm: bước ngang khỏi làn đạn, hoặc thủ mà chịu
+      const q = sim.bot;
+      if (q.owner !== this.id && (q.phase === 'fire' || (q.phase === 'aim' && q.t >= BOT.lock))) {
+        const mark = sim.frame - q.t;
+        if (q.phase === 'aim' && this.seen !== mark && free) { this.seen = mark; this.q = this.rnd() < cfg.guard * 0.8 ? [{}, {}, {}, {}, { u: true }] : []; if (!this.q.length && this.rnd() < cfg.guard) this.hold({ g: true }, BOT.fire - BOT.lock + BOT.beat * BOT.shots); }
+        return;
+      }
+      if (sim.cutscene || q.owner === this.id) { this.q = []; return; }
+      if (free && !this.q.length) this.hold({}, 4);
+      return;
+    }
+
     if (sim.mob && sim.mob.phase !== 'leave') {
       // chú tiểu xông tới: bước ngang ra khỏi vòng vây hoặc đứng thủ
       const q = sim.mob;
@@ -149,7 +175,7 @@ export class AI {
     if (!free || this.q.length) return;
 
     const grab = CHARS[me.char].set.X;
-    if (grab === 'climb' || grab === 'scissor' || grab === 'rnc') {
+    if (grab === 'climb' || grab === 'scissor' || grab === 'rnc' || grab === 'horse') {
       if (me.rides > 0 && dist > 1 && dist < 2.1 && this.sim.isNeutral(op) && !op.low && this.rnd() < (grab === 'scissor' ? 0.01 : grab === 'rnc' ? 0.03 : 0.05)) return this.press({ p: true, k: true, g: true });
     } else if (setOf(me).X && me.rides > 0 && op.state !== 'air' && (op.state === 'down' ? op.t < 12 && this.rnd() < 0.2 : dist > 2.6 && this.rnd() < 0.12)) {
       this.press({ p: true, k: true, g: true });
@@ -214,6 +240,13 @@ export class AI {
         if (r < 0.5) { this.press({ b: true, k: true }); return this.hold({}, cfg.idle); }
       } else if (r < 0.1) { this.press({ p: true, k: true }); return; }
       else if (r < 0.24) { this.press({ f: true, k: true }); return this.hold({}, cfg.idle); }
+    }
+    if ((CHARS[me.char].typist || CHARS[me.char].rope || CHARS[me.char].hand) && dist > 1.15 && dist < 1.8) {
+      // bàn phím dài hơn tay một chút: đánh ở mép tầm
+      if (r < 0.18) { this.combo('p'); return; }
+      if (r < 0.32) { this.press({ f: true, p: true }); return this.hold({}, cfg.idle); }
+      if (r < 0.38) { this.press({ d: true, p: true }); return this.hold({}, cfg.idle); }
+      if (r < 0.43) { this.press({ b: true, k: true }); return this.hold({}, cfg.idle); }
     }
     if (CHARS[me.char].palm && dist > 1.35 && dist < 2.4) {
       // tầm xa của chưởng: đẩy khí chặn đường, vừa tầm thì quăng đai

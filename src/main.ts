@@ -129,6 +129,17 @@ function announce() {
       else if (e.what === 'rush') note((1 - e.who) as 0 | 1, 'Bước ngang hoặc đứng thủ!');
       else if (e.what === 'miss') note(e.who, 'Hụt rồi!');
     }
+    else if (e.type === 'swoop') {
+      if (e.what === 'call') note(e.who, 'Đu dây lấy đà!');
+      else if (e.what === 'lock') note((1 - e.who) as 0 | 1, 'Bước ngang hoặc đứng thủ!');
+      else if (e.what === 'miss') note(e.who, 'Hụt rồi!');
+    }
+    else if (e.type === 'bot') {
+      if (e.what === 'call') note(e.who, 'Gõ phím bình thiên hạ!');
+      else if (e.what === 'granted') note(e.who, 'Đúng mật mã!');
+      else if (e.what === 'enter') note(e.who, 'Robot có mặt!');
+      else if (e.what === 'lock') note((1 - e.who) as 0 | 1, 'Bước ngang né đạn hoặc đứng thủ!');
+    }
     else if (e.type === 'crew') {
       const foe = (1 - e.who) as 0 | 1;
       if (e.what === 'call') note(e.who, 'Ta lăng tà lăng!');
@@ -241,7 +252,7 @@ function mainMenu() {
 }
 // ---------- chơi online ----------
 let link: Online | null = null, session: Rollback | null = null;
-let match: { side: 0 | 1; chars: [CharId, CharId]; epoch: number; mine: boolean; theirs: boolean } | null = null;
+let match: { side: 0 | 1; chars: [CharId, CharId]; /** nhân vật cho trận đấu lại */ next: [CharId, CharId]; epoch: number; mine: boolean; theirs: boolean } | null = null;
 let heard = 0;
 /** lúc rời thẻ game, và lần rời lâu nhất gần đây kết thúc lúc nào: rời thẻ thì trận của mình đứng lại, đối thủ bỏ đi là do mình */
 let hiddenAt = 0, awayUntil = 0;
@@ -276,9 +287,9 @@ function search(want: Want, tries = 0) {
   let waited = false;
   const me: Online = link = new Online(want, picks[0], {
     waiting: c => { waited = true; if (want.t === 'host' && c) want.code = c; if (link === me && mode !== 'cpu') waitMenu(want, c, c ? 'Đang chờ bạn của bạn vào phòng…' : 'Đang tìm đối thủ…'); },
-    match: (side, chars) => { if (link !== me) return; match = { side, chars, epoch: 1, mine: false, theirs: false }; startOnline(); },
+    match: (side, chars) => { if (link !== me) return; match = { side, chars, next: [...chars], epoch: 1, mine: false, theirs: false }; startOnline(); },
     packet: p => { if (link === me && session) { heard = performance.now(); session.receive(p); } },
-    again: () => { if (link !== me || !match) return; match.theirs = true; if (match.mine) rematch(); else if (sim.phase === 'matchEnd') matchMenu(sim.winner!); },
+    again: char => { if (link !== me || !match) return; match.theirs = true; match.next[1 - match.side] = char; if (match.mine) rematch(); else if (sim.phase === 'matchEnd') matchMenu(sim.winner!); },
     gone: () => { if (link === me) opponentLeft(); },
     trouble: (why: Trouble) => {
       if (link !== me) return;
@@ -307,9 +318,20 @@ function startOnline() {
   note(match!.side, 'Bạn ở bên này!');
   if (document.hidden) document.title = '⚔ Đã có đối thủ!';
 }
-function rematch() { match!.epoch++; startOnline(); }
+function rematch() { match!.epoch++; match!.chars = [...match!.next]; startOnline(); }
+/** xin đấu lại; đã xin rồi thì không đổi nhân vật nữa, để hai máy chắc chắn vào cùng một cặp đấu */
+function askAgain(char: CharId) {
+  match!.mine = true; match!.next[match!.side] = char; link?.again(char);
+  if (match!.theirs) rematch(); else matchMenu(sim.winner!);
+}
+/** đổi nhân vật mà vẫn giữ đối thủ; trận cũ chạy ngầm để đường truyền không bị coi là đứt */
+function changeFighter() {
+  const old = session!.sim, restore = () => { sim = old; mode = 'online'; hud.hidden = false; view.setCharacters(match!.chars); };
+  picks[0] = match!.chars[match!.side];
+  selectMenu('online', level, 0, () => { restore(); askAgain(picks[0]); }, () => { restore(); matchMenu(sim.winner!); });
+}
 function opponentLeft() {
-  const ended = sim.phase === 'matchEnd', away = document.hidden || performance.now() < awayUntil; hangUp();
+  const ended = (session?.sim ?? sim).phase === 'matchEnd', away = document.hidden || performance.now() < awayUntil; hangUp();
   mode = 'online'; say('');
   openMenu(`<h1>${ended ? 'Đối thủ đã đi' : away ? 'Trận đã kết thúc' : 'Bạn thắng!'}</h1><p class="lead">${ended ? 'Đối thủ đã rời phòng.' : away ? 'Bạn rời thẻ game quá lâu nên đối thủ đã đi.' : 'Đối thủ đã rời trận hoặc mất mạng.'}</p>`, [
     { text: 'Tìm đối thủ khác', go: () => search({ t: 'queue' }) }, { text: 'Về trình đơn chính', go: () => { hangUp(); mainMenu(); } },
@@ -322,6 +344,7 @@ function watchLine(now: number) {
   if (session.desync) { onlineMenu('Hai máy tính ra kết quả khác nhau nên trận đấu bị hủy, không tính thua ai. Cả hai tải lại trang rồi thử lại.'); return; }
   const quiet = performance.now() - heard;
   if (quiet > NET_LOST) return opponentLeft();
+  if (mode === 'select') { netBox.hidden = true; return; }
   if (now - lineAt < 400) return; lineAt = now;
   netBox.hidden = false; netBox.classList.toggle('bad', quiet > 1200);
   netBox.textContent = quiet > 1200 ? `Đang chờ đối thủ… ${Math.ceil((NET_LOST - quiet) / 1000)}` : `${session.ping} ms · ${link.direct ? 'nối thẳng' : 'qua máy chủ'}`;
@@ -334,7 +357,7 @@ function levelMenu() {
   ], { back: mainMenu });
 }
 /** chọn lần lượt hai võ sĩ; thẻ đang trỏ tới hiện ngay trên sân */
-function selectMenu(m: 'cpu' | 'duo' | 'train' | 'online', lv: Level = level, who: 0 | 1 = 0, then?: () => void) {
+function selectMenu(m: 'cpu' | 'duo' | 'train' | 'online', lv: Level = level, who: 0 | 1 = 0, then?: () => void, leave?: () => void) {
   const roles = { cpu: ['Bạn', 'Đối thủ'], duo: ['Người 1', 'Người 2'], train: ['Bạn', 'Đối thủ tập'], online: ['Bạn', 'Đối thủ'] }[m];
   mode = 'select'; paused = false;
   hud.hidden = train.hidden = true;
@@ -350,7 +373,7 @@ function selectMenu(m: 'cpu' | 'duo' | 'train' | 'online', lv: Level = level, wh
     menu.querySelectorAll('.role').forEach((r, i) => (r.querySelector('b')!.textContent = m === 'online' && i ? '?' : CHARS[picks[i]].name));
   };
   const bar = (label: string, n: number) => `<span class="stat">${label}<i style="--n:${n}"></i></span>`;
-  const back = () => (who ? selectMenu(m, lv, 0) : m === 'cpu' ? levelMenu() : m === 'online' ? onlineMenu() : mainMenu());
+  const back = () => (leave ? leave() : who ? selectMenu(m, lv, 0) : m === 'cpu' ? levelMenu() : m === 'online' ? onlineMenu() : mainMenu());
   menu.innerHTML = `<div class="select"><h2>${roles[who]} chọn nhân vật</h2>
     <div class="roles">${roles.map((r, i) => `<p class="role${i === who ? ' now' : ''}"><span>${r}</span><b></b></p>`).join('')}</div>
     <div class="list cards">${CHAR_IDS.map(id => { const c = CHARS[id]; return `<button class="card" data-id="${id}"><strong>${c.name}</strong><em>${c.style}</em><span class="about">${c.about}</span>${bar('Tốc độ', c.stats.speed)}${bar('Sức mạnh', c.stats.power)}${bar('Tầm đánh', c.stats.reach)}</button>`; }).join('')}
@@ -382,14 +405,14 @@ function pauseMenu() {
   paused = true;
   openMenu('<h2>Tạm dừng</h2>', [
     { text: 'Tiếp tục', go: resume },
+    { text: mode === 'train' ? 'Về vị trí đầu' : 'Đấu lại', go: () => start(mode) },
+    { text: 'Chọn nhân vật', go: () => selectMenu(mode as 'cpu' | 'duo' | 'train', level) },
     { text: 'Cách chơi', go: () => help(pauseMenu) },
     ...keyItem(pauseMenu),
     { text: 'Đồ họa', go: () => gfxMenu(pauseMenu) },
     ...fullItem(),
     musicItem(),
     voiceItem(),
-    { text: mode === 'train' ? 'Về vị trí đầu' : 'Đấu lại', go: () => start(mode) },
-    { text: 'Chọn nhân vật', go: () => selectMenu(mode as 'cpu' | 'duo' | 'train', level) },
     { text: 'Về trình đơn chính', go: mainMenu },
   ], { back: resume });
 }
@@ -397,8 +420,8 @@ function resume() { paused = false; closeMenu(); clearInput(); inputDelay = 8; }
 function matchMenu(w: 0 | 1) {
   if (mode === 'online' && match) {
     say('');
-    openMenu(`<h1>${w === match.side ? 'Bạn thắng!' : 'Bạn thua'}</h1><p class="lead">Tỉ số ${sim.f[match.side].wins} – ${sim.f[1 - match.side].wins}</p><p class="status" role="status">${match.mine ? 'Đang chờ đối thủ đồng ý đấu lại…' : match.theirs ? 'Đối thủ muốn đấu lại!' : ''}</p>`, [
-      ...(match.mine ? [] : [{ text: 'Đấu lại', go: () => { match!.mine = true; link?.again(); if (match!.theirs) rematch(); else matchMenu(w); } }]),
+    openMenu(`<h1>${w === match.side ? 'Bạn thắng!' : 'Bạn thua'}</h1><p class="lead">Tỉ số ${sim.f[match.side].wins} – ${sim.f[1 - match.side].wins}</p><p class="status" role="status">${match.mine ? 'Đang chờ đối thủ đồng ý đấu lại…' : match.theirs ? `Đối thủ muốn đấu lại bằng ${CHARS[match.next[1 - match.side]].name}!` : ''}</p>`, [
+      ...(match.mine ? [] : [{ text: 'Đấu lại', go: () => askAgain(match!.chars[match!.side]) }, { text: 'Chọn nhân vật khác', go: changeFighter }]),
       { text: 'Tìm đối thủ khác', go: () => search({ t: 'queue' }) },
       { text: 'Về trình đơn chính', go: () => { hangUp(); mainMenu(); } },
     ]);
@@ -408,7 +431,7 @@ function matchMenu(w: 0 | 1) {
   say('');
   openMenu(`<h1>${title}</h1><p class="lead">Tỉ số ${sim.f[0].wins} – ${sim.f[1].wins}</p>`, [
     { text: 'Đấu lại', go: () => start(mode) },
-    { text: 'Chọn nhân vật', go: () => selectMenu(mode as 'cpu' | 'duo', level) },
+    { text: 'Chọn nhân vật khác', go: () => selectMenu(mode as 'cpu' | 'duo', level) },
     ...(mode === 'cpu' && w === 0 && level < 2 ? [{ text: `Thử mức ${LEVEL_NAMES[level + 1]}`, go: () => start('cpu', (level + 1) as Level) }] : []),
     { text: 'Về trình đơn chính', go: mainMenu },
   ]);
@@ -521,8 +544,11 @@ function loop(now: number) {
   last = now;
   // quay chậm ngay sau đòn kết liễu
   const speed = mode !== 'online' && sim.phase === 'over' && sim.phaseT < 40 && sim.overReason !== 'time' ? 0.35 : 1;
-  if (mode === 'online') watchLine(now);
-  if (mode === 'select') sim.frame += dt * 60;
+  if (mode === 'online' || mode === 'select') watchLine(now);
+  if (mode === 'select') {
+    sim.frame += dt * 60;
+    if (session) { acc += dt * 60; for (let n = 0; acc >= 1 && n < 6; n++, acc--) { session.tick(0); link?.send(session.packet()); } if (acc > 1) acc = 0; }
+  }
   else if (!paused) {
     acc += dt * 60 * speed;
     for (let n = 0; acc >= 1 && n < 6; n++, acc--) mode === 'online' ? session && onlineTick() : tick();

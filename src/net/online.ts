@@ -11,8 +11,8 @@ export interface Handlers {
   waiting(code: string | undefined): void;
   match(side: 0 | 1, chars: [CharId, CharId]): void;
   packet(text: string): void;
-  /** đối thủ muốn đấu lại */
-  again(): void;
+  /** đối thủ muốn đấu lại, bằng nhân vật này */
+  again(char: CharId): void;
   gone(): void;
   trouble(why: Trouble): void;
 }
@@ -43,7 +43,7 @@ export class Online {
       if (!Array.isArray(m.chars) || m.chars.length !== 2 || !m.chars.every((c: CharId) => CHAR_IDS.includes(c)) || m.side !== 0 && m.side !== 1) { this.close(); return this.on.trouble('version'); }
       this.playing = true; void this.dial(m.side); this.on.match(m.side, m.chars); }
     else if (m.t === 'sig' && m.d) {
-      if (m.d.again) return this.on.again();
+      if (m.d.again) { if (CHAR_IDS.includes(m.d.again)) this.on.again(m.d.again); return; }
       try {
         if (!this.pc) return;
         if (m.d.sdp) {
@@ -69,6 +69,6 @@ export class Online {
     if (this.direct) { try { this.line!.send(packet); return; } catch { /* vừa đứt */ } }
     if ((this.skip = !this.skip)) this.tell({ t: 'r', d: packet });
   }
-  again() { this.tell({ t: 'sig', d: { again: 1 } }); }
+  again(char: CharId) { this.tell({ t: 'sig', d: { again: char } }); }
   close() { if (this.over) return; this.over = true; this.tell({ t: 'leave' }); clearInterval(this.beat); this.pc?.close(); this.ws.close(); }
 }

@@ -13,7 +13,15 @@ SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src')
 CAST = {
     'mc': ('Minh Đức', 1), 'lam': ('Hải Đăng', 1), 'som': ('Quang Sơn', 1), 'tu': ('Adam', 1.04), 'bay': ('Thái Sơn', 0.95), 'kha': ('Adam bựa', 1.05),
     'ken': ('Quốc Tuấn', 1), 'ong': ('Thiền Tâm Đức', 0.97), 'dode': ('Xuân Vĩnh', 1), 'sude': ('Ngọc Huyền', 1.17), 'de': ('Phạm Tuyên', 1.05),
+    'dev': ('Đức Trí', 1.04), 'may': ('Mỹ Duyên', 1.02), 'hip': ('Thanh Bình', 1.06), 'robo': ('Minh Triết', 0.93),
 }
+
+def metal(x):
+    """giọng robot: rung theo sóng 55 Hz và vọng ngắn như trong ống sắt"""
+    t = np.arange(len(x)) / SR; y = x * (0.45 + 0.55 * np.sign(np.sin(2 * np.pi * 55 * t)) * np.abs(np.sin(2 * np.pi * 55 * t)) ** 0.4)
+    out = y.copy()
+    for ms, g in ((7, 0.55), (13, 0.4), (21, 0.25)): d = int(SR * ms / 1000); out[d:] += g * y[:-d]
+    return out.astype(np.float32)
 
 def trim(x):
     """bỏ khoảng lặng đầu cuối, và tiếng rớt lại sau một quãng nghỉ dài"""
@@ -52,6 +60,7 @@ def main():
             takes = [t for t in (trim(np.asarray(tts.infer(words, voice=voice), dtype=np.float32)) for _ in range(TAKES)) if len(t) > 0.12 * SR]
             i, score = pick(takes, words); x = takes[i]
             if pitch != 1: x = librosa.resample(x, orig_sr=SR * pitch, target_sr=SR)
+            if who == 'robo': x = metal(x)
             x = np.tanh(x / np.abs(x).max() * 1.5); loud = np.sqrt(np.mean(x[np.abs(x) > 0.05] ** 2)); x = x * min(0.95 / np.abs(x).max(), 0.24 / loud)
             with tempfile.TemporaryDirectory() as tmp:
                 sf.write(f'{tmp}/a.wav', x, SR, subtype='PCM_16')

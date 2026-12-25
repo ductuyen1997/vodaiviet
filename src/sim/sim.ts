@@ -106,6 +106,29 @@ export interface Mob {
   ax: number; az: number;
 }
 
+/** robot của Anh IT: gõ mật mã, robot rơi từ trên trời xuống, ngắm, xả một băng đạn rồi bay đi */
+export interface Bot {
+  owner: 0 | 1;
+  phase: 'code' | 'drop' | 'aim' | 'fire' | 'leave';
+  t: number;
+  x: number; y: number; z: number; face: number;
+  /** chỗ đang ngắm; bám theo đối thủ cho tới lúc chốt */
+  ax: number; az: number;
+}
+
+/** Cô Mây đu dây lấy đà: dây treo ngay trên chỗ đứng (ox, oz), người ở cách đó s mét theo hướng h */
+export interface Swoop {
+  owner: 0 | 1;
+  phase: 'wind' | 'aim' | 'fly' | 'leave';
+  t: number;
+  ox: number; oz: number;
+  h: number;
+  s: number;
+  /** quãng ra trước lúc lấy đà; chỗ dừng cuối cú lao */
+  near: number; end: number;
+  done: boolean;
+}
+
 export interface Bike {
   owner: 0 | 1;
   phase: 'arrive' | 'mount' | 'lap' | 'horn' | 'charge';
@@ -138,6 +161,9 @@ export type GameEvent =
   | { type: 'squad'; what: 'call' | 'enter' | 'charge' | 'lock' | 'fire'; x: number; y: number; z: number; who: 0 | 1 }
   | { type: 'crew'; what: 'call' | 'enter' | 'smash' | 'lock' | 'throw' | 'break'; x: number; y: number; z: number; who: 0 | 1 }
   | { type: 'mob'; what: 'call' | 'enter' | 'rush' | 'lock' | 'miss'; x: number; y: number; z: number; who: 0 | 1 }
+  | { type: 'bot'; what: 'call' | 'key' | 'granted' | 'enter' | 'lock' | 'shot' | 'leave'; x: number; y: number; z: number; who: 0 | 1; /** đạn bay được bao xa */ d?: number }
+  | { type: 'swoop'; what: 'call' | 'sway' | 'lock' | 'go' | 'miss'; x: number; y: number; z: number; who: 0 | 1 }
+  | { type: 'hip'; what: 'spin'; x: number; y: number; z: number; who: 0 | 1 }
   | { type: 'round'; n: number }
   | { type: 'fight' }
   | { type: 'over'; reason: Reason; winner: 0 | 1 | null }
@@ -178,10 +204,20 @@ export const SQUAD = { enter: 95, lock: 20, fire: 46, rest: 30, leave: 92 };
 export const CREW = { come: 236, stand: 300, enter: 308, crack: 24, smash: 46, lock: 24, fire: 44, speed: 0.24, rest: 30, leave: 92 };
 /** chú tiểu: chạy lên đài, xông tới (chốt chỗ ở lock, tới nơi ở hit), rồi đấm đá theo nhịp, cú chót hất văng */
 export const MOB = { enter: 92, lock: 20, hit: 46, first: 10, beat: 8, beats: 13, last: 122, total: 150, ring: 0.66, rest: 26, leave: 92 };
+/** robot: gõ mật mã (nhịp key, đúng mật mã ở granted), rơi xuống đất ở fall, chốt hướng ngắm ở lock, nổ súng ở fire; mỗi viên cách nhau beat khung, viên chót hất văng */
+export const BOT = { key: 8, granted: 118, code: 146, fall: 30, stand: 62, lock: 26, fire: 48, beat: 5, shots: 12, each: 5, rest: 30, leave: 84 };
+/** đu dây: sway là các mốc [khung, quãng] lúc lấy đà (âm là ra sau, dương nhân với khoảng trống trước mặt), chốt hướng ở lock, lao ở fire, bay fly khung, về chỗ ở leave */
+export const SWOOP = { sway: [[0, 0], [16, -1], [36, 0.7], [60, -2.2], [84, 1], [116, -3.5]], wind: 116, lock: 24, fire: 42, fly: 26, past: 2, foot: 0.8, arc: 0.075, chip: 10, leave: 54 };
 /** đánh vào người đang thủ có nội công: mất máu và tê thêm bấy nhiêu khung */
+/** xoay đầu: vừa xoay vừa tiến, cứ một nhịp là chân quật trúng một lần */
+export const HEADSPIN = { first: 5, beat: 9, hits: 3, last: 34, total: 66, walk: 0.012, gap: 0.92 };
+/** đá ngựa (flare): hai chân xoạc quét vòng quanh người, mỗi vòng trúng một lần */
+export const HORSE = { first: 16, beat: 16, hits: 4, last: 80, total: 120, gap: 1.12 };
 export const JOLT = { damage: 4, stun: 8 };
 export const SCISSOR_ARM = 0.58;
 const GRAVITY = 0.0038;
+/** đỡ một viên đạn thì khựng bao lâu: dài hơn nhịp bắn nên đỡ được cả băng */
+const BULLET_BLOCK = 9;
 const MIN_DIST = 0.72;
 /** chiếc võng chiếm chỗ hơn người đứng */
 const COT_DIST = 0.88;
@@ -242,11 +278,16 @@ export class Sim {
   squad: Squad | null = null;
   crew: Crew | null = null;
   mob: Mob | null = null;
+  bot: Bot | null = null;
+  swoop: Swoop | null = null;
   /** dao đang bay hoặc nằm trên sàn, theo chủ của nó */
   spears: [Spear | null, Spear | null] = [null, null];
 
   /** đang chiếu cảnh chạy xe: đối thủ và đồng hồ đứng chờ */
-  get cutscene() { return this.squad?.phase === 'enter' || this.crew?.phase === 'enter' || this.crew?.phase === 'smash' || this.mob?.phase === 'enter' || !!this.bike && this.bike.phase !== 'horn' && this.bike.phase !== 'charge'; }
+  get cutscene() { return this.squad?.phase === 'enter' || this.crew?.phase === 'enter' || this.crew?.phase === 'smash' || this.mob?.phase === 'enter' || this.bot?.phase === 'code' || this.bot?.phase === 'drop' || this.swoop?.phase === 'wind' || !!this.bike && this.bike.phase !== 'horn' && this.bike.phase !== 'charge'; }
+
+  /** đang có người ngoài lên sàn: chưa ai gọi thêm được */
+  private get busy() { return !!(this.bike || this.squad || this.crew || this.mob || this.bot || this.swoop); }
 
   constructor(readonly training = false, chars: readonly [CharId, CharId] = ['lam', 'som']) {
     this.f = [makeFighter(0, chars[0]), makeFighter(1, chars[1])];
@@ -257,7 +298,7 @@ export class Sim {
       Object.assign(f, makeFighter(f.id, f.char), { wins: f.wins, x: f.id === 0 ? -1.1 : 1.1, face: f.id === 0 ? Math.PI / 2 : -Math.PI / 2 });
     }
     this.view = { x: 0, z: 1 };
-    this.bike = this.squad = this.crew = this.mob = null; this.spears = [null, null];
+    this.bike = this.squad = this.crew = this.mob = this.bot = this.swoop = null; this.spears = [null, null];
     this.phase = this.training ? 'fight' : 'intro';
     this.phaseT = 0;
     this.timer = ROUND_FRAMES;
@@ -298,6 +339,8 @@ export class Sim {
     this.updateSquad();
     this.updateCrew();
     this.updateMobbing();
+    this.updateBot();
+    this.updateSwoop();
     this.updateSpears();
     this.resolveAttacks();
     this.separate();
@@ -343,7 +386,7 @@ export class Sim {
     if (pe) s.p = 0;
     if (ke) s.k = 0;
     if (ge) s.g = 0;
-    if (i.p && i.k && i.g && (pe || ke || ge) && s.p <= 4 && s.k <= 4 && f.rides > 0 && setOf(f).X && !this.bike && !this.squad && !this.crew && !this.mob) f.buf = { btn: 'X', dir, age: 0 };
+    if (i.p && i.k && i.g && (pe || ke || ge) && s.p <= 4 && s.k <= 4 && f.rides > 0 && setOf(f).X && !this.busy) f.buf = { btn: 'X', dir, age: 0 };
     else if ((pe && i.g) || (ge && i.p && s.p <= 3)) f.buf = { btn: 'T', dir, age: 0 };
     else if ((pe && i.k && s.k <= 3) || (ke && i.p && s.p <= 3)) f.buf = { btn: 'S', dir, age: 0 };
     else if (pe) f.buf = { btn: 'P', dir, age: 0, bf: s.f <= 12 && s.b > s.f && s.b <= 30 && !dir.d && !dir.b };
@@ -361,14 +404,14 @@ export class Sim {
   }
 
   private startMove(f: Fighter, id: MoveId) {
-    if (id === 'ride' || id === 'zap' || id === 'fan' || id === 'mob') {
+    if (id === 'ride' || id === 'zap' || id === 'fan' || id === 'mob' || id === 'bot' || id === 'swoop') {
       this.set(f, 'call');
       f.buf = null; f.tap = null; f.low = false; f.y = 0; f.rides--;
       const at = { x: f.x, y: 1.5, z: f.z, who: f.id };
-      this.events.push(id === 'ride' ? { type: 'bike', what: 'whistle', ...at } : id === 'fan' ? { type: 'crew', what: 'call', ...at } : id === 'mob' ? { type: 'mob', what: 'call', ...at } : { type: 'squad', what: 'call', ...at });
+      this.events.push(id === 'ride' ? { type: 'bike', what: 'whistle', ...at } : id === 'fan' ? { type: 'crew', what: 'call', ...at } : id === 'mob' ? { type: 'mob', what: 'call', ...at } : id === 'bot' ? { type: 'bot', what: 'call', ...at } : id === 'swoop' ? { type: 'swoop', what: 'call', ...at } : { type: 'squad', what: 'call', ...at });
       return;
     }
-    if (id === 'climb' || id === 'scissor' || id === 'rnc') f.rides--;
+    if (id === 'climb' || id === 'scissor' || id === 'rnc' || id === 'horse') f.rides--;
     this.set(f, 'attack');
     f.move = id; f.connected = false; f.buf = null; f.tap = null;
     f.low = !!MOVES[id].crouching;
@@ -408,7 +451,7 @@ export class Sim {
       f.low = false;
       return;
     }
-    if (this.training && !this.bike && !this.squad && !this.crew && !this.mob) f.rides = 1;
+    if (this.training && !this.busy) f.rides = 1;
     if (f.buf?.btn === 'P' && f.buf.dir.d && !f.buf.dir.f && this.canPick(f)) { this.set(f, 'pickup'); f.buf = f.tap = null; f.low = true; return; }
     const cmd = this.command(f, o);
     if (cmd) return this.startMove(f, cmd);
@@ -498,9 +541,9 @@ export class Sim {
       case 'call':
         this.turnTo(f, o, 0.1);
         if (this.bike?.owner === f.id) break;
-        if (!this.bike && !this.squad && !this.crew && !this.mob && f.t >= RIDE.call && this.phase === 'fight') {
+        if (!this.busy && f.t >= RIDE.call && this.phase === 'fight') {
           const x = CHARS[f.char].set.X;
-          x === 'zap' ? this.callSquad(f) : x === 'fan' ? this.callCrew(f) : x === 'mob' ? this.callMob(f) : this.callBike(f);
+          x === 'zap' ? this.callSquad(f) : x === 'fan' ? this.callCrew(f) : x === 'mob' ? this.callMob(f) : x === 'bot' ? this.callBot(f) : x === 'swoop' ? this.callSwoop(f) : this.callBike(f);
         }
         else if (f.t > RIDE.call + 5) this.set(f, 'idle');
         break;
@@ -511,7 +554,8 @@ export class Sim {
         if (f.t >= SPEAR.pickup) { f.low = false; this.set(f, 'idle'); this.neutral(f, o); }
         break;
       }
-      case 'cast': if (this.squad?.phase !== 'leave') this.turnTo(f, o, 0.12); break;
+      case 'cast': if (this.swoop) break;
+        if (this.squad?.phase !== 'leave') this.turnTo(f, o, 0.12); break;
       case 'dismount':
         this.turnTo(f, o, 0.25);
         f.y = Math.max(0, 0.45 * (1 - f.t / 14) * (1 + f.t / 9));
@@ -594,7 +638,7 @@ export class Sim {
         if (m.scissor && upright && !blocked && !trade) this.beginScissor(f, o);
         else if (m.climb) { if (!trade) this.beginClimb(f, o); }
         else if (m.belt && upright && !blocked && !trade) this.beginChoke(f, o);
-        else if ((m.clinch || m.garlic || m.lock) && upright && !blocked && !trade) this.beginClimb(f, o);
+        else if ((m.clinch || m.garlic || m.lock || m.drill) && upright && !blocked && !trade) this.beginClimb(f, o);
         else {
           if (m.super && !blocked) this.events.push({ type: 'super', x: o.x, y: 1.15, z: o.z, who: f.id });
           this.applyHit(f, o, id, rem, blocked, counter);
@@ -791,6 +835,35 @@ export class Sim {
     if (a.t >= C.total) this.set(a, 'idle');
   }
 
+  /** xoay đầu và đá ngựa: cả loạt đòn trong lúc đối thủ chưa kịp hoàn hồn */
+  private updateDrill(a: Fighter, o: Fighter) {
+    const spin = a.move === 'headS', C = spin ? HEADSPIN : HORSE, m = MOVES[a.move!], each = spin ? 8 : 9, s = Exact.sin(a.face), c = Exact.cos(a.face);
+    if (o.state === 'thrown') {
+      const u = Math.min(1, a.t / 12), near = Math.min(C.gap, a.gripDist), d = a.gripDist + (near - a.gripDist) * u;
+      // vừa xoay vừa đẩy đối thủ lùi, tới sát mép thì dừng nên không ai rơi đài giữa chừng
+      if (spin && a.t < C.last) {
+        const nx = a.x + s * HEADSPIN.walk, nz = a.z + c * HEADSPIN.walk;
+        if (Math.max(Math.abs(nx + s * d), Math.abs(nz + c * d)) < RING - 0.3) { a.x = nx; a.z = nz; }
+      }
+      o.x = a.x + s * d; o.z = a.z + c * d;
+      const k = a.t - C.first, at = { x: o.x - s * 0.2, y: spin ? 1.2 : 0.95, z: o.z - c * 0.2, who: a.id };
+      if (a.t >= C.last) {
+        o.hp = Math.max(0, o.hp - (m.damage - C.hits * each));
+        this.set(o, 'air');
+        o.juggle = 0; o.hitHeight = 'mid'; o.vy = spin ? 0.05 : 0.06; o.vx = s * m.push; o.vz = c * m.push;
+        this.hitstop = spin ? 9 : 14;
+        this.last = { attacker: a.id, move: a.move!, advantage: null, damage: m.damage, result: 'hit' };
+        this.events.push({ type: 'pound', last: true, ...at }, { type: 'hit', ...at, power: spin ? 24 : 34, counter: false });
+      } else if (k >= 0 && k % C.beat === 0 && k / C.beat < C.hits) {
+        o.hp = Math.max(1, o.hp - each);
+        this.hitstop = spin ? 2 : 4;
+        this.events.push({ type: 'pound', last: false, ...at });
+        this.events.push({ type: 'hip', what: 'spin', ...at });
+      }
+    }
+    if (a.t >= C.total) this.set(a, 'idle');
+  }
+
   private updateClimb(a: Fighter, o: Fighter) {
     const C = CLIMB, m = MOVES.climb, each = 7;
     const part = (from: number, to: number) => { const u = Math.max(0, Math.min(1, (a.t - from) / (to - from))); return u * u * (3 - 2 * u); };
@@ -971,9 +1044,134 @@ export class Sim {
     if (a.t >= C.total) this.set(a, 'idle');
   }
 
+  // ---------- đu dây lao tới sút ----------
+  private callSwoop(f: Fighter) {
+    const o = this.f[1 - f.id];
+    this.swoop = { owner: f.id, phase: 'wind', t: 0, ox: f.x, oz: f.z, h: Exact.atan2(o.x - f.x, o.z - f.z), s: 0, near: Math.max(0, Math.min(1.1, this.dist() - 1)), end: 0, done: false };
+    this.set(f, 'cast');
+  }
+
+  private updateSwoop() {
+    const q = this.swoop; if (!q) return;
+    const f = this.f[q.owner], o = this.f[1 - q.owner], C = SWOOP, was = q.s;
+    if (f.state !== 'cast') { this.swoop = null; return; }
+    const say = (what: Extract<GameEvent, { type: 'swoop' }>['what']) => this.events.push({ type: 'swoop', what, x: f.x, y: f.y + 1, z: f.z, who: q.owner });
+    const go = (p: Swoop['phase']) => { q.phase = p; q.t = 0; }, soft = (u: number) => u * u * (3 - 2 * u);
+    q.t++;
+    if (q.phase === 'wind' || (q.phase === 'aim' && q.t < C.lock)) q.h = wrap(q.h + Math.max(-0.05, Math.min(0.05, wrap(Exact.atan2(o.x - q.ox, o.z - q.oz) - q.h))));
+    if (q.phase === 'wind') {
+      const at = (i: number) => (C.sway[i][1] > 0 ? C.sway[i][1] * q.near : C.sway[i][1]);
+      for (let i = 1; i < C.sway.length; i++) if (q.t > C.sway[i - 1][0] && q.t <= C.sway[i][0]) {
+        const a = C.sway[i - 1][0]; q.s = at(i - 1) + (at(i) - at(i - 1)) * soft((q.t - a) / (C.sway[i][0] - a));
+        if (q.t === a + 1) say('sway');
+      }
+      if (q.t >= C.wind) go('aim');
+    } else if (q.phase === 'aim') {
+      if (q.t === C.lock) say('lock');
+      if (q.t >= C.fire) { q.end = Exact.hypot(o.x - q.ox, o.z - q.oz) + C.past; say('go'); go('fly'); }
+    } else if (q.phase === 'fly') {
+      const u = q.t / C.fly, from = C.sway[C.sway.length - 1][1];
+      q.s = from + (q.end - from) * u * (0.35 + 0.65 * u);
+      const s = Exact.sin(q.h), c = Exact.cos(q.h), dx = o.x - q.ox, dz = o.z - q.oz, fwd = dx * s + dz * c, lat = Math.abs(dx * c - dz * s);
+      if (!q.done && this.phase === 'fight' && fwd > was - 0.1 && fwd <= q.s + C.foot && lat <= MOVES.swoop.width && !['down', 'getup', 'air', 'thrown', 'throwing', 'ringout'].includes(o.state)) { q.done = true; this.swoopKick(q, o, s, c); }
+      if (q.t >= C.fly) { if (!q.done) say('miss'); go('leave'); }
+    } else {
+      q.s = q.end * (1 - soft(Math.min(1, q.t / (C.leave - 8))));
+      if (q.t >= C.leave) { f.x = q.ox; f.z = q.oz; f.y = 0; this.swoop = null; this.set(f, 'idle'); if (this.training) f.rides = 1; return; }
+    }
+    f.face = q.h; f.x = q.ox + Exact.sin(q.h) * q.s; f.z = q.oz + Exact.cos(q.h) * q.s; f.y = q.s * q.s * C.arc;
+  }
+
+  private swoopKick(q: Swoop, o: Fighter, s: number, c: number) {
+    const m = MOVES.swoop, at = { x: o.x - s * 0.2, y: 1.25, z: o.z - c * 0.2, who: q.owner };
+    if ((o.state === 'guard' || o.state === 'block') && !o.low) {
+      this.set(o, 'block'); o.stun = 26; o.vx = s * 0.09; o.vz = c * 0.09; o.hp = Math.max(1, o.hp - SWOOP.chip); this.hitstop = 8;
+      this.last = { attacker: q.owner, move: 'swoop', advantage: null, damage: SWOOP.chip, result: 'guard' };
+      this.events.push({ type: 'guard', ...at, power: 24, counter: false });
+      return;
+    }
+    o.hp = Math.max(0, o.hp - m.damage);
+    this.set(o, 'air');
+    o.low = false; o.buf = null; o.juggle = 0; o.hitHeight = 'high'; o.y = 0; o.vy = 0.075; o.vx = s * m.push; o.vz = c * m.push;
+    this.hitstop = 15;
+    this.last = { attacker: q.owner, move: 'swoop', advantage: null, damage: m.damage, result: 'hit' };
+    this.events.push({ type: 'super', ...at }, { type: 'hit', ...at, power: 32, counter: false });
+  }
+
+  // ---------- gọi robot ----------
+  private callBot(f: Fighter) {
+    const o = this.f[1 - f.id], [x, z] = this.beside(f, o);
+    this.bot = { owner: f.id, phase: 'code', t: 0, x, y: 99, z, face: Exact.atan2(o.x - x, o.z - z), ax: o.x, az: o.z };
+    this.set(f, 'cast');
+  }
+
+  private updateBot() {
+    const q = this.bot; if (!q) return;
+    const f = this.f[q.owner], o = this.f[1 - q.owner], C = BOT;
+    const say = (what: Extract<GameEvent, { type: 'bot' }>['what'], x = q.x, y = 0, z = q.z) => this.events.push({ type: 'bot', what, x, y, z, who: q.owner });
+    const go = (p: Bot['phase']) => { q.phase = p; q.t = 0; };
+    q.t++;
+    if (q.phase === 'code') {
+      if (q.t % C.key === 0 && q.t < C.granted - 12) say('key', f.x, 1.1, f.z);
+      if (q.t === C.granted) say('granted', f.x, 1.5, f.z);
+      if (q.t >= C.code) go('drop');
+    } else if (q.phase === 'drop') {
+      const u = Math.min(1, q.t / C.fall); q.y = 11 * (1 - u * u);
+      if (q.t === C.fall) say('enter');
+      if (q.t >= C.stand) go('aim');
+    } else if (q.phase === 'aim') {
+      if (q.t < C.lock) { q.ax = o.x; q.az = o.z; q.face = Exact.atan2(o.x - q.x, o.z - q.z); }
+      if (q.t === C.lock) say('lock', q.ax, 0, q.az);
+      this.shove(q, o);
+      if (q.t >= C.fire) go('fire');
+    } else if (q.phase === 'fire') {
+      const i = (q.t - 1) / C.beat;
+      if (i < C.shots && (q.t - 1) % C.beat === 0) this.shoot(q, o, i === C.shots - 1);
+      this.shove(q, o);
+      if (q.t >= C.beat * C.shots + 8) { say('leave'); go('leave'); }
+    } else {
+      if (q.t >= C.rest && f.state === 'cast') this.set(f, 'idle');
+      const u = Math.max(0, q.t - 24) / (C.leave - 24); q.y = 11 * u * u;
+      if (q.y < 1.8) this.shove(q, o);
+      if (q.t >= C.leave) { this.bot = null; if (this.training) f.rides = 1; }
+    }
+  }
+  /** không ai đi xuyên qua robot */
+  private shove(q: Bot, o: Fighter) {
+    const dx = o.x - q.x, dz = o.z - q.z, d = Exact.hypot(dx, dz);
+    if (d < 0.75 && d > 1e-3) { o.x += (dx / d) * (0.75 - d); o.z += (dz / d) * (0.75 - d); }
+  }
+
+  /** một viên đạn: đứng trong làn đạn thì trúng; thủ thì chỉ sứt chút máu, bước ngang thì né hết */
+  private shoot(q: Bot, o: Fighter, last: boolean) {
+    const m = MOVES.bot, s = Exact.sin(q.face), c = Exact.cos(q.face), dx = o.x - q.x, dz = o.z - q.z, fwd = dx * s + dz * c, lat = Math.abs(dx * c - dz * s);
+    const hit = this.phase === 'fight' && fwd > 0 && lat <= m.width && !['down', 'getup', 'air', 'thrown', 'throwing', 'ringout'].includes(o.state);
+    this.events.push({ type: 'bot', what: 'shot', x: q.x, y: 1.3, z: q.z, who: q.owner, d: hit ? fwd : 12 });
+    if (!hit) return;
+    const at = { x: o.x - s * 0.2, y: last ? 1.25 : 1.05 + (this.bot!.t % 3) * 0.16, z: o.z - c * 0.2, who: q.owner };
+    if ((o.state === 'guard' || o.state === 'block') && !o.low) {
+      this.set(o, 'block'); o.stun = BULLET_BLOCK; o.vx = o.vz = 0; o.hp = Math.max(1, o.hp - 1);
+      this.last = { attacker: q.owner, move: 'bot', advantage: null, damage: 1, result: 'guard' };
+      this.events.push({ type: 'guard', ...at, power: BOT.each, counter: false });
+      return;
+    }
+    const damage = last ? m.damage - BOT.each * (BOT.shots - 1) : BOT.each;
+    o.hp = Math.max(last ? 0 : 1, o.hp - damage); // chỉ gục ở viên chót
+    o.low = false; o.buf = null; o.y = 0; o.hitHeight = last || q.t % 2 ? 'high' : 'mid';
+    this.last = { attacker: q.owner, move: 'bot', advantage: null, damage: last ? m.damage : damage, result: 'hit' };
+    if (last) {
+      this.set(o, 'air'); o.juggle = 0; o.vy = 0.066; o.vx = s * m.push; o.vz = c * m.push; this.hitstop = 13;
+      this.events.push({ type: 'super', ...at }, { type: 'hit', ...at, power: 30, counter: false });
+    } else {
+      this.set(o, 'hit'); o.stun = 14; o.vx = o.vz = 0; // không đẩy, kẻo đứng sát mép là rơi đài trước viên chót
+      this.events.push({ type: 'hit', ...at, power: BOT.each, counter: false });
+    }
+  }
+
   // ---------- gọi đệ ném chai ----------
-  private callCrew(f: Fighter) {
-    const o = this.f[1 - f.id], d = this.dist() || 1, fx = (o.x - f.x) / d, fz = (o.z - f.z) / d, lim = RING - 0.35;
+  /** chỗ đứng cho người trợ giúp, cạnh người gọi */
+  private beside(f: Fighter, o: Fighter): [number, number] {
+    const d = this.dist() || 1, fx = (o.x - f.x) / d, fz = (o.z - f.z) / d, lim = RING - 0.35;
     // đứng chếch sau lưng Khá, ưu tiên phía máy quay; vướng mép đài thì đổi bên hoặc nhích lên
     let tx = f.x, tz = f.z, best = 99;
     for (const back of [0.6, 0, -0.5]) for (const s of [1, -1]) {
@@ -981,7 +1179,10 @@ export class Sim {
       const over = Math.max(0, Math.abs(x) - lim) + Math.max(0, Math.abs(z) - lim);
       if (over < best - 1e-6) { best = over; tx = x; tz = z; }
     }
-    tx = Math.max(-lim, Math.min(lim, tx)); tz = Math.max(-lim, Math.min(lim, tz));
+    return [Math.max(-lim, Math.min(lim, tx)), Math.max(-lim, Math.min(lim, tz))];
+  }
+  private callCrew(f: Fighter) {
+    const o = this.f[1 - f.id], [tx, tz] = this.beside(f, o);
     this.crew = { owner: f.id, phase: 'enter', t: 0, man: this.helper(tx, tz, Exact.atan2(tx - o.x, tz - o.z)), ax: o.x, az: o.z, bottle: null };
     this.set(f, 'cast');
   }
@@ -1011,7 +1212,7 @@ export class Sim {
       if (q.phase === 'fall') { if (q.t >= SPEAR.fall) { q.phase = 'rest'; q.t = 0; say('drop'); } continue; }
       // (x, z) lúc bay là chỗ người phóng đã đứng
       const dx = o.x - q.x, dz = o.z - q.z, fwd = dx * sx + dz * sz, lat = Math.abs(dx * sz - dz * sx);
-      const open = !['getup', 'down', 'thrown', 'throwing', 'ringout', 'mount', 'ride'].includes(o.state) && !this.cutscene && this.phase === 'fight';
+      const open = !['getup', 'down', 'thrown', 'throwing', 'ringout', 'mount', 'ride'].includes(o.state) && !this.cutscene && this.phase === 'fight' && !(o.state === 'cast' && this.swoop);
       if (open && !(o.low && o.state !== 'air') && lat <= m.width && fwd > q.s - SPEAR.tip - 0.3 && fwd < q.s + 0.42) {
         const blocked = o.state === 'guard' || o.state === 'block', om = o.state === 'attack' ? MOVES[o.move!] : null;
         const face = f.face; f.face = q.h; // đẩy đối thủ theo hướng dao bay, dù người phóng đã quay đi
@@ -1236,6 +1437,7 @@ export class Sim {
     if (a.move === 'climb') return this.updateClimb(a, o);
     if (a.move === 'clinch') return this.updateClinch(a, o);
     if (a.move === 'garlic') return this.updateGarlic(a, o);
+    if (a.move === 'headS' || a.move === 'horse') return this.updateDrill(a, o);
     const id = a.move!, m = MOVES[id], back = m.throwDir === 'back';
     if (a.t <= THROW.escape && o.buf?.btn === 'T' && o.buf.dir.f === back) return this.breakThrow(a, o);
     if (o.state === 'thrown') {
@@ -1355,7 +1557,7 @@ export class Sim {
 
   private separate() {
     const [a, b] = this.f;
-    const solid = (f: Fighter) => !['down', 'thrown', 'throwing', 'ringout', 'mount', 'ride'].includes(f.state) && f.y < 0.7;
+    const solid = (f: Fighter) => !(f.state === 'cast' && this.swoop) && !['down', 'thrown', 'throwing', 'ringout', 'mount', 'ride'].includes(f.state) && f.y < 0.7;
     if (!solid(a) || !solid(b)) return;
     const dx = b.x - a.x, dz = b.z - a.z, d = Exact.hypot(dx, dz);
     const min = CHARS[a.char].cot || CHARS[b.char].cot ? COT_DIST : MIN_DIST;
@@ -1373,6 +1575,7 @@ export class Sim {
   }
 
   private bounds(f: Fighter) {
+    if (f.state === 'cast' && this.swoop) return; // đang treo trên dây, văng ra ngoài mép vẫn không rơi
     if (f.state === 'ringout' || f.state === 'thrown' || f.state === 'mount' || f.state === 'ride' || this.inside(f)) return;
     if (f.state === 'air' || f.state === 'hit' || f.state === 'down') {
       // bị đánh văng ra ngoài mép

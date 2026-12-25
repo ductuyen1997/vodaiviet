@@ -10,6 +10,8 @@ Game đối kháng 3D 1 chọi 1, lấy cảm hứng từ Virtua Fighter 2. Thre
 - `src/sim/moves.ts`: số liệu từng đòn (tốc độ, sát thương, tầm). Chỉnh cân bằng ở đây.
 - `src/sim/ride.ts`: đường chạy của xe trong tuyệt chiêu Gọi Exciter (hình xe ở `src/render/bike.ts`).
 - `src/render/belt.ts`, `src/render/bolts.ts`: dây đai mềm và tia điện của Thầy Bảy.
+- `src/render/robot.ts`: bàn phím cơ, màn hình gõ mật mã và robot cầm súng của Anh IT.
+- `src/render/rope.ts`: sợi dây xiếc của Cô Mây.
 - `src/render/cot.ts`: chiếc võng có bánh xe, gậy tre và quạt nan của Thầy Ông Nội.
 - `src/sim/chars.ts`: danh sách nhân vật và bộ đòn của từng người.
 - `src/sim/sim.ts`: luật trận đấu, 60 bước/giây, không phụ thuộc đồ họa.

@@ -1,7 +1,7 @@
 /** Danh sách võ sĩ và lệnh nào ra đòn nào. */
 import type { MoveId } from './moves';
 
-export type CharId = 'lam' | 'som' | 'tu' | 'bay' | 'kha' | 'ken' | 'ong';
+export type CharId = 'lam' | 'som' | 'tu' | 'bay' | 'kha' | 'ken' | 'ong' | 'dev' | 'may' | 'hip';
 /** u ↑, d ↓, f →, b ←; S = P+K, G = P khi địch nằm; X = P+K+G, không phải ai cũng có */
 type Cmd = 'P' | 'dP' | 'fP' | 'dfP' | 'K' | 'uK' | 'dK' | 'fK' | 'bK' | 'S' | 'T' | 'bT' | 'G';
 /** bfP = ←, → rồi P */
@@ -26,6 +26,12 @@ export interface Character {
   dance?: boolean;
   /** nằm võng lăn suốt trận, đánh bằng gậy */
   cot?: boolean;
+  /** nghệ sĩ xiếc: đu trên dây suốt trận */
+  rope?: boolean;
+  /** dân hiphop: đứng bằng hai tay suốt trận */
+  hand?: boolean;
+  /** dân IT, đánh bằng bàn phím */
+  typist?: boolean;
   /** thang 1–5, hiện trên bảng chọn */
   stats: { speed: number; power: number; reach: number };
 }
@@ -56,6 +62,18 @@ export const CHARS: Record<CharId, Character> = {
   ong: {
     id: 'ong', name: 'Thầy Ông Nội', style: 'Gậy tre nằm võng', about: 'Nằm võng suốt trận, lăn tới lăn lui, vung gậy dài. Rảnh thì phe phẩy quạt. Gọi chú tiểu lên đánh túi bụi.', cot: true, stats: { speed: 2, power: 4, reach: 4 },
     set: { P: 'cane1', dP: 'caneL', fP: 'caneT', dfP: 'caneU', K: 'swingK', uK: 'hopK', dK: 'caneS', fK: 'ramK', bK: 'spinB', S: 'roll', T: 'throwF', bT: 'throwB', G: 'caneG', X: 'mob' },
+  },
+  dev: {
+    id: 'dev', name: 'Anh IT', style: 'Gõ phím bình thiên hạ', about: 'Vác bàn phím cơ phang tới tấp. Gõ đúng mật mã là robot từ trên trời đáp xuống, cầm súng xả đạn.', typist: true, stats: { speed: 3, power: 4, reach: 3 },
+    set: { ...VOVINAM, P: 'key1', dP: 'keyL', fP: 'keyT', dfP: 'keyU', K: 'stomp', bK: 'keyB', S: 'keyS', G: 'keyG', X: 'bot' },
+  },
+  may: {
+    id: 'may', name: 'Cô Mây', style: 'Xiếc đu dây', about: 'Nghệ sĩ xiếc đu dây suốt trận, tung toàn đòn chân. Lấy đà thật cao rồi lao xuống sút văng đối thủ.', rope: true, stats: { speed: 4, power: 3, reach: 3 },
+    set: { P: 'toe1', dP: 'toeL', fP: 'toeT', dfP: 'toeU', K: 'toeK', uK: 'toeJ', dK: 'toeS', fK: 'toeF', bK: 'toeB', S: 'toeX', T: 'throwF', bT: 'throwB', G: 'toeG', X: 'swoop' },
+  },
+  hip: {
+    id: 'hip', name: 'B-boy Tèo', style: 'Hiphop trồng chuối', about: 'Dân nhảy đường phố, cả trận chỉ đứng bằng hai tay. Xoay đầu tít mù húc tới, hạ hông đá ngựa (flare) quét chân vòng tròn.', hand: true, stats: { speed: 4, power: 4, reach: 2 },
+    set: { P: 'hip1', dP: 'hipL', fP: 'hipT', dfP: 'hipU', K: 'hipK', uK: 'hipJ', dK: 'hipS', fK: 'hipF', bK: 'hipB', S: 'headS', T: 'throwF', bT: 'throwB', G: 'hipG', X: 'horse' },
   },
 };
 export const CHAR_IDS = Object.keys(CHARS) as CharId[];

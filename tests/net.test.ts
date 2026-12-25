@@ -31,12 +31,12 @@ function duel(chars: [CharId, CharId], keys: [number[], number[]], o: { delay: n
 
 describe('phép tính giống nhau trên mọi máy', () => {
   it('khớp với hàm có sẵn tới chữ số thứ 15', () => {
-    const r = rng(5);
+    const r = rng(5), worst = { sin: 0, cos: 0, atan2: 0, hypot: 0 }, see = (k: keyof typeof worst, a: number, b: number) => { const e = Math.abs(a - b); if (!(e <= worst[k])) worst[k] = e; };
     for (let i = 0; i < 20000; i++) {
       const x = (r() - 0.5) * 60, y = (r() - 0.5) * 12;
-      expect(Math.abs(Exact.sin(x) - Math.sin(x))).toBeLessThan(3e-15); expect(Math.abs(Exact.cos(x) - Math.cos(x))).toBeLessThan(3e-15);
-      expect(Math.abs(Exact.atan2(y, x) - Math.atan2(y, x))).toBeLessThan(1e-15); expect(Math.abs(Exact.hypot(x, y) - Math.hypot(x, y))).toBeLessThan(2e-14);
+      see('sin', Exact.sin(x), Math.sin(x)); see('cos', Exact.cos(x), Math.cos(x)); see('atan2', Exact.atan2(y, x), Math.atan2(y, x)); see('hypot', Exact.hypot(x, y), Math.hypot(x, y));
     }
+    expect(worst.sin).toBeLessThan(3e-15); expect(worst.cos).toBeLessThan(3e-15); expect(worst.atan2).toBeLessThan(1e-15); expect(worst.hypot).toBeLessThan(2e-14);
     for (const [y, x] of [[0, 0], [0, 1], [0, -1], [1, 0], [-1, 0], [1, 1], [-1, -1]]) expect(Exact.atan2(y, x)).toBeCloseTo(Math.atan2(y, x), 15);
   });
   it('luật trận đấu không còn dùng hàm lệch giữa các trình duyệt', () => {

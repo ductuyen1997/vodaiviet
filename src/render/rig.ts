@@ -3,13 +3,15 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { MOVES } from '../sim/moves';
 import { ARMBAR, GARLIC, RNC, SCISSOR, type Fighter } from '../sim/sim';
-import { blendFrames, jam, mix, poseFor, SALUTE, saluteOf, unwind, type Pose, type V3, fanning, hasFan, onCot, wrist } from './poses';
+import { blendFrames, jam, mix, poseFor, SALUTE, saluteOf, unwind, type Pose, type V3, fanning, hasFan, onCot, onRope, wrist } from './poses';
 import { buildCane, buildFan, CANE_TIP, Cot } from './cot';
 import { buildGarlic } from './props';
+import { Rope } from './rope';
+import { BOARD_TIP, buildBoard, buildCable } from './robot';
 import { join, link, loft, skin as bind, smooth, type Ring } from './shapes';
-import { baba, checkered, cloth, face, type Mood, jacket, jeans, rankBelt, sleeve, strands, torso, trunks, waistband, tattoo, tee, tex } from './textures';
+import { sequins, baba, checkered, cloth, face, type Mood, jacket, jeans, rankBelt, badgeCard, sleeve, strands, torso, trunks, waistband, tattoo, tee, tex } from './textures';
 
-export interface Look { suit: string; trim: string; belt: string; badge: string; skin: string; hair: string; bun: boolean; /** võ phục Vovinam: chữ trên bảng tên ngực phải, kèm phù hiệu và đai trắng sọc xanh đỏ */ tag?: string; /** không quấn khăn đầu */ plain?: boolean; /** chú tiểu: người nhỏ, đầu cạo chừa chỏm, đeo tràng hạt */ novice?: boolean; /** Thầy Ông Nội: áo bà ba, khăn rằn, kính râm tròn, nằm võng cầm gậy */ grandpa?: boolean; /** có thêm bàn tay xòe để múa */ dance?: boolean; /** thầy già: búi tóc, râu dài, bàn tay mở */ elder?: boolean; /** bàn tay mở */ palm?: boolean; /** võ sĩ Muay Thái: cởi trần, quần đấu; màu quần, viền, băng quấn */ muay?: { shorts: string; trim: string; wrap: string }; back?: [string, string]; street?: { tee: string; ink: string; jeans: string; top: string; /** đội mũ bảo hiểm thì là người lái xe, không cầm dao */ helmet?: string; /** tay không, mặt không dán băng */ unarmed?: boolean; print?: [string, string]; /** cởi trần, ngực và tay xăm kín */ shirtless?: boolean; /** mái ngắn, cạo hai bên, đuôi tóc dài sau gáy */ mullet?: boolean; /** màu dây chuyền */ chain?: string } }
+export interface Look { suit: string; trim: string; belt: string; badge: string; skin: string; hair: string; bun: boolean; /** võ phục Vovinam: chữ trên bảng tên ngực phải, kèm phù hiệu và đai trắng sọc xanh đỏ */ tag?: string; /** không quấn khăn đầu */ plain?: boolean; /** chú tiểu: người nhỏ, đầu cạo chừa chỏm, đeo tràng hạt */ novice?: boolean; /** Thầy Ông Nội: áo bà ba, khăn rằn, kính râm tròn, nằm võng cầm gậy */ grandpa?: boolean; /** có thêm bàn tay xòe để múa */ dance?: boolean; /** nghệ sĩ xiếc: áo liền thân kim sa, váy xòe ngắn, vương miện lông vũ; màu áo, viền, quần tất */ circus?: { dress: string; trim: string; tights: string }; /** dân hiphop: mũ len, quần thụng, bàn tay xòe chống sàn; màu mũ */ hiphop?: string; /** Anh IT: kính cận, tai nghe, thẻ nhân viên, cầm bàn phím */ nerd?: boolean; /** thầy già: búi tóc, râu dài, bàn tay mở */ elder?: boolean; /** bàn tay mở */ palm?: boolean; /** võ sĩ Muay Thái: cởi trần, quần đấu; màu quần, viền, băng quấn */ muay?: { shorts: string; trim: string; wrap: string }; back?: [string, string]; street?: { tee: string; ink: string; jeans: string; top: string; /** đội mũ bảo hiểm thì là người lái xe, không cầm dao */ helmet?: string; /** tay không, mặt không dán băng */ unarmed?: boolean; print?: [string, string]; /** cởi trần, ngực và tay xăm kín */ shirtless?: boolean; /** mái ngắn, cạo hai bên, đuôi tóc dài sau gáy */ mullet?: boolean; /** màu dây chuyền */ chain?: string } }
 
 const D = Math.PI / 180;
 const HIP_W = 0.1, THIGH = 0.44, SHIN = 0.43, UPPER = 0.28, FORE = 0.27;
@@ -21,7 +23,7 @@ const A = v(), B = v(), C = v(), T = v(), POLE = v(), X = v(), Y = v(), Z = v(),
 
 interface Limb { upper: THREE.Group; lower: THREE.Group; end: THREE.Group; l1: number; l2: number }
 /** dải vải đung đưa: góc và vận tốc góc theo hai trục */
-interface Tail { node: THREE.Object3D; rest: THREE.Euler; x: number; z: number; vx: number; vz: number; k: number }
+interface Tail { node: THREE.Object3D; rest: THREE.Euler; x: number; z: number; vx: number; vz: number; k: number; /** rủ tự do mọi phía */ free?: boolean }
 
 const TORSO: Ring[] = smooth([
   [-0.17, 0.2, 0.152], [-0.08, 0.188, 0.142], [0.03, 0.168, 0.124], [0.12, 0.153, 0.112], [0.2, 0.163, 0.116], [0.3, 0.19, 0.127],
@@ -56,6 +58,12 @@ const BODY: Ring[] = smooth([
   [0.38, 0.206, 0.134, 0, 0.006], [0.45, 0.196, 0.118], [0.5, 0.152, 0.094], [0.535, 0.098, 0.074], [0.57, 0.064, 0.062], [0.585, 0.058, 0.058],
 ]);
 const NAKED_ARM: Ring[] = smooth([[0.056, 0.003, 0.003], [0.05, 0.032, 0.034], [0.026, 0.056, 0.058], [-0.03, 0.065, 0.066], [-0.1, 0.055, 0.058], [-0.16, 0.055, 0.061], [-0.23, 0.045, 0.049], [-0.28, 0.041, 0.043], [-0.34, 0.048, 0.046], [-0.42, 0.041, 0.037], [-0.5, 0.03, 0.026], [-0.56, 0.029, 0.026]]);
+// Cô Mây: vai hẹp, eo thon, tay thon
+const LEOTARD: Ring[] = smooth([
+  [-0.17, 0.16, 0.128], [-0.08, 0.17, 0.132], [0.0, 0.158, 0.118], [0.09, 0.132, 0.1], [0.16, 0.127, 0.097], [0.24, 0.143, 0.112, 0, 0.004], [0.31, 0.158, 0.126, 0, 0.012],
+  [0.37, 0.166, 0.114, 0, 0.006], [0.43, 0.17, 0.098], [0.48, 0.152, 0.086], [0.52, 0.112, 0.072], [0.55, 0.07, 0.06], [0.585, 0.048, 0.048],
+]);
+const thin = (rings: Ring[], k: number): Ring[] => rings.map(([y, a, b, c, d]) => [y, a * k, b * k, c, d]);
 const TRUNK_LEG: Ring[] = smooth([[0.075, 0.003, 0.003], [0.068, 0.05, 0.05], [0.035, 0.093, 0.096], [-0.03, 0.115, 0.12], [-0.13, 0.121, 0.13], [-0.235, 0.128, 0.14], [-0.237, 0.12, 0.132], [-0.18, 0.1, 0.11]]);
 const NAKED_LEG: Ring[] = smooth([[-0.04, 0.085, 0.09], [-0.16, 0.084, 0.092], [-0.3, 0.068, 0.076], [-0.4, 0.055, 0.06], [-0.44, 0.054, 0.061], [-0.5, 0.05, 0.056], [-0.58, 0.056, 0.066, 0, -0.012], [-0.68, 0.045, 0.052, 0, -0.008], [-0.78, 0.034, 0.039], [-0.84, 0.032, 0.039], [-0.88, 0.034, 0.045]]);
 
@@ -194,6 +202,8 @@ export class Rig {
   /** chiếc võng, View đặt vào cảnh; quạt nan trong tay trái */
   cot: Cot | null = null;
   private fan: THREE.Group | null = null;
+  /** sợi dây xiếc, View đặt vào cảnh */
+  rope: Rope | null = null;
   /** bàn tay ôm của tay trái, tay phải */
   private claws: THREE.Object3D[] = [];
   /** các bàn tay bình thường đang tạm giấu khi tay ôm */
@@ -229,11 +239,11 @@ export class Rig {
 
   constructor(readonly look: Look) {
     const keep = <M extends THREE.MeshStandardMaterial>(m: M) => { this.mats.push(m); return m; };
-    const fabric = (FABRIC ??= cloth()), st = look.street, mt = look.muay, gi = !st && !mt, rep: [number, number] = [2, 2];
+    const fabric = (FABRIC ??= cloth()), st = look.street, mt = look.muay, cs = look.circus, gi = !st && !mt && !cs, rep: [number, number] = [2, 2];
     const bump = tex(fabric.bump, { data: true, repeat: rep }), shade = tex(fabric.shade, { repeat: rep });
     const cotton = (o: THREE.MeshPhysicalMaterialParameters) => keep(new THREE.MeshPhysicalMaterial({ roughness: 0.82, bumpMap: bump, bumpScale: 2.2, sheen: 0.35, sheenRoughness: 0.6, sheenColor: new THREE.Color(0xffffff), side: THREE.DoubleSide, ...o }));
     const suit = cotton({ color: look.suit, map: shade }), trim = cotton({ color: look.trim, map: shade }), belt = cotton({ color: look.belt, map: shade, roughness: 0.6 });
-    const coat = cotton({ map: tex(look.grandpa ? baba(look.suit, look.skin, fabric.shade) : st ? tee(st.tee, st.ink, look.skin, fabric.shade, st.print) : jacket(look.suit, look.trim, look.badge, look.skin, fabric.shade, look.back, look.tag)) });
+    const coat = cotton({ map: tex(cs ? sequins(cs.dress, cs.trim, look.skin) : look.grandpa ? baba(look.suit, look.skin, fabric.shade) : st ? tee(st.tee, st.ink, look.skin, fabric.shade, st.print, !!look.hiphop) : jacket(look.suit, look.trim, look.badge, look.skin, fabric.shade, look.back, look.tag)) });
     // đai Vovinam: vòng quanh hông và hai đầu đai có hoa văn riêng
     const sash = look.tag ? cotton({ map: tex(rankBelt(false)), roughness: 0.6 }) : belt, ends = look.tag ? cotton({ map: tex(rankBelt(true)), roughness: 0.6 }) : belt;
     const flesh = (o: THREE.MeshPhysicalMaterialParameters) => keep(new THREE.MeshPhysicalMaterial({ roughness: 0.52, sheen: 0.25, sheenColor: new THREE.Color(0xff8a60), sheenRoughness: 0.5, ...o }));
@@ -256,7 +266,7 @@ export class Rig {
     this.inner.add(this.pelvis, this.chest, this.head);
 
     // thân áo
-    this.inner.add(bind(loft(nude || mt ? BODY : st ? TEE : TORSO, 40), skinny ?? coat, this.pelvis, this.chest, 0.2, y => step(y, 0.05, 0.2)));
+    this.inner.add(bind(loft(cs ? LEOTARD : nude || mt ? BODY : st ? TEE : TORSO, 40), skinny ?? coat, this.pelvis, this.chest, 0.2, y => step(y, 0.05, 0.2)));
     add(this.chest, loft(look.bun ? [[0.33, 0.06, 0.06], [0.4, 0.042, 0.044], [0.52, 0.041, 0.045]] : [[0.33, 0.062, 0.062], [0.4, 0.049, 0.051], [0.52, 0.047, 0.051]], 18), bare);
 
     if (mt) add(this.pelvis, loft([[-0.17, 0.168, 0.135], [-0.12, 0.183, 0.143], [-0.02, 0.176, 0.134], [0.06, 0.163, 0.122], [0.078, 0.161, 0.12], [0.08, 0.15, 0.108]], 40), satin({ map: tex(waistband(mt.shorts, mt.trim)) }));
@@ -264,6 +274,16 @@ export class Rig {
       add(this.pelvis, loft([[-0.17, 0.168, 0.135], [-0.12, 0.183, 0.143], [-0.03, 0.176, 0.134], [0.03, 0.166, 0.124], [0.034, 0.155, 0.112]], 40), cotton({ color: st!.jeans, map: shade }));
       add(this.pelvis, loft([[-0.004, 0.172, 0.13], [0, 0.177, 0.134], [0.032, 0.17, 0.128], [0.036, 0.163, 0.12]], 40), keep(new THREE.MeshPhysicalMaterial({ color: 0x17120f, roughness: 0.4, clearcoat: 0.4 })));
       add(this.pelvis, new RoundedBoxGeometry(0.052, 0.04, 0.012, 2, 0.005), keep(new THREE.MeshStandardMaterial({ color: st!.chain ?? '#f0bb3c', metalness: 0.9, roughness: 0.25 })), 0, 0.016, 0.137);
+    }
+    if (cs) { // váy xòe hai lớp gợn sóng
+      const net = keep(new THREE.MeshPhysicalMaterial({ color: cs.trim, roughness: 0.5, side: THREE.DoubleSide, sheen: 1, sheenColor: new THREE.Color(0xffffff) })), silk = keep(new THREE.MeshPhysicalMaterial({ color: cs.dress, roughness: 0.35, side: THREE.DoubleSide, sheen: 1, sheenColor: new THREE.Color(0xffd0e0) }));
+      for (const [m, r, y, n] of [[net, 0.262, -0.075, 13], [silk, 0.235, -0.035, 11]] as const) {
+        const g = loft([[0.075, 0.139, 0.106], [0.05, 0.158, 0.125], [0.01, r * 0.86, r * 0.76], [y, r, r * 0.92]], 78), p = g.attributes.position;
+        for (let i = 0; i < p.count; i++) { const f = Math.max(0, 0.05 - p.getY(i)) / 0.125, a = Math.atan2(p.getX(i), p.getZ(i)); p.setY(i, p.getY(i) + Math.sin(a * n) * 0.016 * f); const k = 1 + Math.cos(a * n) * 0.05 * f; p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); }
+        g.computeVertexNormals(); add(this.pelvis, g, m);
+      }
+      add(this.pelvis, loft([[0.066, 0.139, 0.106], [0.07, 0.146, 0.112], [0.092, 0.139, 0.107], [0.096, 0.13, 0.1]], 40), keep(new THREE.MeshStandardMaterial({ color: cs.trim, metalness: 0.7, roughness: 0.3 })));
+      this.rope = new Rope(cs.dress, cs.trim);
     }
     const belted = gi && !look.grandpa;
     if (belted) {
@@ -298,9 +318,36 @@ export class Rig {
       const links: THREE.BufferGeometry[] = [];
       for (let i = 0; i <= 34; i++) { const u = i / 34, a = (u - 0.5) * 4.6, y = 0.385 - 0.13 * Math.pow(Math.cos(a / 2), 2); links.push((nude ? new THREE.TorusGeometry(0.0095, 0.0048, 6, 10).rotateY(i % 2 ? 0.9 : -0.9) : new THREE.SphereGeometry(0.0085, 8, 6)).translate(Math.sin(a) * 0.092, y, 0.02 + Math.cos(a) * (0.085 + (0.385 - y) * 0.26))); }
       if (!nude) links.push(new RoundedBoxGeometry(0.036, 0.044, 0.01, 2, 0.003).translate(0, 0.232, 0.146));
-      add(this.chest, join(links), gold); add(this.head, new THREE.TorusGeometry(0.009, 0.0024, 6, 14), gold, 0.081, 0.068, 0.006);
+      if (!look.nerd) { add(this.chest, join(links), gold); add(this.head, new THREE.TorusGeometry(0.009, 0.0024, 6, 14), gold, 0.081, 0.068, 0.006); }
       if (nude) add(this.head, new THREE.TorusGeometry(0.009, 0.0024, 6, 14), gold, -0.081, 0.068, 0.006);
-      if (st.helmet) {
+      if (look.hiphop) { // mũ len gập vành, băng cổ tay; đũng quần thụng lấp kín gấu áo khi lộn ngược
+        add(this.pelvis, new THREE.SphereGeometry(1, 32, 20).scale(0.186, 0.125, 0.14), cotton({ color: st.jeans, map: shade }), 0, -0.085, 0);
+        const wool = cotton({ color: look.hiphop, map: shade }), cuff = cotton({ color: st.top, map: shade });
+        add(this.head, new THREE.SphereGeometry(1, 32, 16, 0, Math.PI * 2, 0, Math.PI * 0.52).scale(0.101, 0.128, 0.124), wool, 0, 0.14, -0.002).rotation.x = -0.12;
+        add(this.head, loft([[-0.022, 0.092, 0.113], [-0.024, 0.104, 0.126], [0, 0.107, 0.129], [0.022, 0.105, 0.127], [0.024, 0.096, 0.118]], 40), cuff, 0, 0.152, 0).rotation.x = -0.12;
+      }
+      if (look.nerd) {
+        // kính cận gọng đen, tròng ánh xanh màn hình
+        const frame = keep(new THREE.MeshPhysicalMaterial({ color: 0x15161a, roughness: 0.25, clearcoat: 1 })), lens = new THREE.MeshPhysicalMaterial({ color: 0x9fd8ff, roughness: 0.05, transparent: true, opacity: 0.22, clearcoat: 1, depthWrite: false });
+        for (const k of [-1, 1]) {
+          const w = 0.025, h = 0.0185, c: V3[] = [[-w, -h * 0.8, 0], [-w * 0.8, -h, 0], [w * 0.8, -h, 0], [w, -h * 0.8, 0], [w, h * 0.8, 0], [w * 0.8, h, 0], [-w * 0.8, h, 0], [-w, h * 0.8, 0]];
+          const rim = add(this.head, join(c.map((p, i) => link(p, c[(i + 1) % c.length], 0.0032, 6))), frame, k * 0.031, 0.108, 0.111), glass = add(this.head, new RoundedBoxGeometry(w * 2, h * 2, 0.003, 2, 0.001), lens, k * 0.031, 0.108, 0.111);
+          rim.rotation.y = glass.rotation.y = k * 0.16; glass.castShadow = false; add(this.head, link([k * 0.056, 0.113, 0.104], [k * 0.081, 0.108, 0.002], 0.003, 6), frame);
+        }
+        add(this.head, link([-0.007, 0.113, 0.115], [0.007, 0.113, 0.115], 0.003, 6), frame);
+        // tai nghe vắt cổ, dây đeo thẻ nhân viên
+        const pad = keep(new THREE.MeshStandardMaterial({ color: 0x2b2f38, roughness: 0.6 })), hue = keep(new THREE.MeshPhysicalMaterial({ color: st.chain ?? '#e8662c', roughness: 0.35, clearcoat: 0.6 }));
+        const arc: V3[] = Array.from({ length: 17 }, (_, i) => { const a = (i / 16 - 0.5) * 3.5; return [Math.sin(a) * 0.1, 0.415 + Math.cos(a) * 0.012, -Math.cos(a) * 0.1 + 0.01]; });
+        add(this.chest, join(arc.slice(1).map((p, i) => link(arc[i], p, 0.0095, 8))), pad);
+        for (const k of [-1, 1]) { const cup = add(this.chest, new THREE.CylinderGeometry(0.036, 0.04, 0.028, 24), hue, k * 0.093, 0.388, 0.075), soft = add(this.chest, new THREE.TorusGeometry(0.029, 0.01, 8, 24).rotateX(Math.PI / 2), pad, k * 0.079, 0.388, 0.082); cup.rotation.set(0.3, 0, -k * 1.25); soft.rotation.copy(cup.rotation); }
+        const strap = keep(new THREE.MeshStandardMaterial({ color: 0x2f6fd0, roughness: 0.7 })), y0 = 0.4;
+        add(this.chest, join([-1, 1].flatMap(k => [link([k * 0.075, y0, 0.085], [k * 0.05, 0.28, 0.134], 0.0045, 6), link([k * 0.05, 0.28, 0.134], [0, 0.15, 0.124], 0.0045, 6)])), strap);
+        add(this.chest, new RoundedBoxGeometry(0.056, 0.075, 0.005, 2, 0.002), keep(new THREE.MeshStandardMaterial({ map: tex(badgeCard()), roughness: 0.4 })), 0, 0.108, 0.126);
+        // bàn phím là binh khí; dây cáp lủng lẳng ở đuôi
+        this.weapon = buildBoard(); this.reach = BOARD_TIP; this.inner.add(this.weapon);
+        const node = buildCable(); node.position.y = -0.095; this.weapon.add(node);
+        this.tails.push({ node, rest: new THREE.Euler(), x: 0, z: 0, vx: 0, vz: 0, k: 1.2, free: true });
+      } else if (st.helmet) {
         const shell = keep(new THREE.MeshPhysicalMaterial({ color: st.helmet, roughness: 0.25, clearcoat: 1, side: THREE.DoubleSide })), dark = keep(new THREE.MeshPhysicalMaterial({ color: 0x0e0f12, roughness: 0.12, clearcoat: 1 }));
         add(this.head, new THREE.SphereGeometry(1, 32, 16, 0, Math.PI * 2, 0, Math.PI * 0.53).scale(0.104, 0.124, 0.128), shell, 0, 0.134, 0.004).rotation.x = -0.1;
         add(this.head, new RoundedBoxGeometry(0.15, 0.012, 0.075, 2, 0.005), shell, 0, 0.158, 0.135).rotation.x = 0.16; // lưỡi trai
@@ -358,16 +405,29 @@ export class Rig {
       strip(this.head, belt, 0.022, 0.17, [-0.008, 0.143, -0.104], [0.35, 0, -0.16], 1.9);
     }
 
+    if (cs) { // vương miện, lông vũ và khuyên tai
+      const gem = keep(new THREE.MeshStandardMaterial({ color: cs.trim, metalness: 0.85, roughness: 0.22 })), plume = keep(new THREE.MeshPhysicalMaterial({ color: cs.dress, roughness: 0.6, side: THREE.DoubleSide, sheen: 1 }));
+      add(this.head, join(Array.from({ length: 15 }, (_, i) => { const a = (i / 14 - 0.5) * 2.5, h = 0.02 + 0.03 * Math.cos(a * 1.25) ** 2 * (i % 2 ? 0.55 : 1); return link([Math.sin(a) * 0.084, 0.172, Math.cos(a) * 0.101 + 0.01], [Math.sin(a) * 0.088, 0.172 + h, Math.cos(a) * 0.104 + 0.006], 0.0045, 6); })), gem);
+      for (const k of [-1, 0, 1]) { const f = add(this.head, new THREE.SphereGeometry(1, 14, 10).scale(0.018, 0.085, 0.006).translate(0, 0.075, 0), plume, k * 0.018, 0.2, 0.02); f.rotation.set(-0.35, 0, -k * 0.42); }
+      for (const k of [-1, 1]) add(this.head, new THREE.OctahedronGeometry(0.011).scale(0.7, 1.6, 0.7), gem, k * 0.082, 0.052, 0.006);
+    }
+
     const limb = (l1: number, l2: number): Limb => {
       const l: Limb = { upper: new THREE.Group(), lower: new THREE.Group(), end: new THREE.Group(), l1, l2 };
       this.inner.add(l.upper, l.lower, l.end);
       return l;
     };
-    const ink = st && flesh({ map: tex(st.shirtless ? sleeve(look.skin) : tattoo(look.skin)) }), denim = st && cotton({ map: tex(jeans(st.jeans, look.skin)) });
+    const ink = st && look.nerd ? bare : st && flesh({ map: tex(st.shirtless ? sleeve(look.skin) : tattoo(look.skin)) }), denim = st && cotton({ map: tex(jeans(st.jeans, look.skin)) });
     const arm = (side: number) => {
       const l = limb(UPPER, FORE);
       const claw = add(l.end, gripShape(side), mt ? wrap! : bare); claw.visible = false; this.claws[side < 0 ? 0 : 1] = claw;
       const elbow = (y: number) => step(-y, UPPER - 0.06, UPPER + 0.06);
+      if (cs) {
+        this.inner.add(bind(loft(thin(NAKED_ARM, 0.76), 22), bare, l.upper, l.lower, -UPPER, elbow));
+        add(l.lower, loft(smooth([[-0.17, 0.034, 0.034], [-0.172, 0.04, 0.039], [-0.22, 0.036, 0.034], [-0.262, 0.033, 0.03], [-0.264, 0.027, 0.025]]), 20), suit);
+        add(l.end, fistShape(side), bare).scale.setScalar(0.84);
+        return l;
+      }
       if (mt) {
         this.inner.add(bind(loft(NAKED_ARM, 24), bare, l.upper, l.lower, -UPPER, elbow));
         // prajioud ở bắp tay, băng quấn từ cổ tay tới nắm đấm
@@ -379,6 +439,11 @@ export class Rig {
       if (st) {
         if (!nude) this.inner.add(bind(loft(TEE_SLEEVE, 24), cotton({ color: st.tee, map: shade }), l.upper, l.lower, -UPPER, elbow));
         this.inner.add(bind(loft(nude ? NAKED_ARM : BARE_ARM, 22), ink!, l.upper, l.lower, -UPPER, elbow));
+        if (look.hiphop) {
+          add(l.end, palmShape(side), bare);
+          add(l.lower, loft([[-0.19, 0.036, 0.034], [-0.192, 0.042, 0.04], [-0.24, 0.041, 0.038], [-0.242, 0.032, 0.03]], 22), cotton({ color: look.hiphop, map: shade }));
+          return l;
+        }
         const fist = add(l.end, fistShape(side), bare);
         if (look.dance) { // bàn tay xòe, ngón duỗi theo cẳng tay
           const open = add(l.end, palmShape(side).rotateX(-Math.PI / 2).translate(0, -0.03, -0.04), bare); open.visible = false;
@@ -394,9 +459,16 @@ export class Rig {
       return l;
     };
     const sneaker = st && cotton({ color: 0xe9e6df, map: shade, roughness: 0.6 }), rubber = st && keep(new THREE.MeshStandardMaterial({ color: 0xc8321f, roughness: 0.7 }));
+    const tights = cs && keep(new THREE.MeshPhysicalMaterial({ color: cs.tights, roughness: 0.42, sheen: 1, sheenRoughness: 0.4, sheenColor: new THREE.Color(0xffffff) }));
     const silk = mt && satin({ map: tex(trunks(mt.shorts, mt.trim)) });
     const leg = () => {
       const l = limb(THIGH, SHIN);
+      if (cs) {
+        this.inner.add(bind(loft(thin(JEANS, 0.86), 28), tights!, l.upper, l.lower, -THIGH, y => step(-y, THIGH - 0.07, THIGH + 0.07)));
+        add(l.end, footShape(), suit).scale.setScalar(0.9);
+        for (const y of [-0.33, -0.375]) add(l.lower, new THREE.TorusGeometry(0.046, 0.006, 6, 24).rotateX(Math.PI / 2 + (y > -0.35 ? 0.25 : -0.25)), suit, 0, y, 0);
+        return l;
+      }
       if (mt) {
         this.inner.add(bind(loft(NAKED_LEG, 26), bare, l.upper, l.lower, -THIGH, y => step(-y, THIGH - 0.07, THIGH + 0.07)));
         add(l.upper, loft(TRUNK_LEG, 32), silk!);
@@ -404,7 +476,7 @@ export class Rig {
         return l;
       }
       if (st) {
-        this.inner.add(bind(loft(JEANS, 28), denim!, l.upper, l.lower, -THIGH, y => step(-y, THIGH - 0.07, THIGH + 0.07)));
+        this.inner.add(bind(loft(look.hiphop ? TROUSER : JEANS, 28), look.hiphop ? cotton({ color: st.jeans, map: shade }) : denim!, l.upper, l.lower, -THIGH, y => step(-y, THIGH - 0.07, THIGH + 0.07)));
         const shoe = shoeShape(); add(l.end, shoe.upper, sneaker!); add(l.end, shoe.sole, rubber!);
         return l;
       }
@@ -452,7 +524,7 @@ export class Rig {
     if (which === 'wp') {
       if (!this.weapon?.visible) return;
       this.weapon.updateWorldMatrix(true, false);
-      this.weapon.localToWorld(end.set(0, this.reach, 0)); this.weapon.localToWorld(mid.set(0, 0.75, 0));
+      this.weapon.localToWorld(end.set(0, this.reach, 0)); this.weapon.localToWorld(mid.set(0, this.look.nerd ? 0.08 : 0.75, 0));
       return;
     }
     const l = (which[1] === 'h' ? this.arms : this.legs)[which[0] === 'l' ? 0 : 1];
@@ -473,7 +545,7 @@ export class Rig {
       const front = t.node.position.z > 0;
       const local = C.copy(move).add(T.set(0, 0.035, 0)); // hướng "gió" cộng trọng lực, trong hệ của nút thắt
       local.applyQuaternion(t.node.parent!.getWorldQuaternion(FLAT).invert());
-      const wantX = THREE.MathUtils.clamp(Math.atan2(local.z, Math.max(0.012, local.y)), front ? -1.5 : -0.25, front ? 0.12 : 1.5) * 0.9; // không đâm vào người
+      const wantX = THREE.MathUtils.clamp(Math.atan2(local.z, Math.max(0.012, local.y)), front || t.free ? -1.5 : -0.25, front && !t.free ? 0.12 : 1.5) * 0.9; // không đâm vào người
       const wantZ = THREE.MathUtils.clamp(-Math.atan2(local.x, Math.max(0.012, local.y)), -1.2, 1.2) * 0.8;
       t.vx = (t.vx + (wantX - t.x) * 0.09 * t.k * dt) * Math.pow(0.84, dt); t.vz = (t.vz + (wantZ - t.z) * 0.09 * t.k * dt) * Math.pow(0.84, dt);
       t.x += t.vx * dt; t.z += t.vz * dt;
@@ -524,6 +596,12 @@ export class Rig {
     if (this.cot) {
       if (onCot(f) || salute > 0) this.cot.carry(f.x, f.y, f.z, f.face, this.body, PIVOT, this.pose.body[1] * D);
       else this.cot.wait(f.x, f.z, f.face, f.state === 'getup' && f.t > 4 ? 0.2 : 0, advance, clock);
+    }
+    if (this.rope) {
+      const at = (o: THREE.Object3D, x: number, y: number, z: number) => { o.updateWorldMatrix(true, false); return o.localToWorld(new THREE.Vector3(x, y, z)); };
+      const on = salute > 0.5 || onRope(f), [L, R] = this.arms, up = at(R.end, 0, -0.05, 0.03), mid = at(this.pose.lh[0] < 0.2 ? L.end : R.end, 0, -0.06, 0.03), hip = at(this.pelvis, 0.02, 0.02, 0.17), foot = at(this.legs[0].end, -0.03, 0, 0.03);
+      const path = this.pose.wr[2] > 0.5 ? [foot, at(this.legs[1].end, 0.02, 0, 0.05), hip, hip.clone().add(new THREE.Vector3(0, -0.5, 0)), hip.clone().add(new THREE.Vector3(0, -0.95, 0))] : [up, mid, hip, foot, new THREE.Vector3(foot.x, Math.max(0.03, foot.y - 0.75), foot.z)];
+      this.rope.update(f.x, f.z, on, path, advance > 0 ? advance : salute > 0 ? 1 : 0, clock);
     }
     this.sway(advance);
   }
@@ -653,10 +731,16 @@ export class Rig {
       Z.set(0, 1, 0).addScaledVector(dir, -dir.y); if (Z.lengthSq() < 0.01) Z.set(0, 0, -1).addScaledVector(dir, dir.z);
       Z.normalize(); X.crossVectors(dir, Z);
       this.weapon.quaternion.setFromRotationMatrix(M.makeBasis(X, dir, Z));
+      if (p.wr[0]) this.weapon.quaternion.multiply(FLAT.setFromAxisAngle(UP, p.wr[0] * D));
+      if (p.wr[1]) { // đặt nằm ngang trên đùi, mặt phím ngửa lên
+        this.weapon.position.lerp(A.set(-0.166, p.pel[1] + 0.175, p.pel[2] + 0.37), p.wr[1]);
+        this.weapon.quaternion.slerp(FLAT.setFromRotationMatrix(M.makeBasis(A.set(0, 0, 1), B.set(1, 0, 0), C.set(0, 1, 0))), p.wr[1]);
+      }
       const g = this.weapon.position, k = p.wg[0], d = p.wg[1];
       lh = [0, 1, 2].map(i => p.lh[i] + (g.getComponent(i) + dir.getComponent(i) * d - p.lh[i]) * k) as V3;
     }
     this.solve(this.arms[0], this.chest, 0.215, 0.29, lh, p.le, false);
+    this.point = this.weapon ? 0 : p.wr[1];
     this.solve(this.legs[0], this.pelvis, HIP_W, -0.03, p.lf, p.lk, true);
     this.solve(this.legs[1], this.pelvis, -HIP_W, -0.03, p.rf, p.rk, true);
   }
@@ -693,7 +777,10 @@ export class Rig {
     // chân chạm đất thì bàn chân nằm phẳng, đá lên thì vuông góc ống chân
     const up = THREE.MathUtils.smoothstep(T.y, 0.13, 0.4);
     const flat = FLAT.setFromAxisAngle(UP, Math.atan2(pole[0], Math.max(0.2, pole[2])));
-    l.end.quaternion.copy(flat).slerp(l.lower.quaternion, up);
+    l.end.quaternion.copy(flat).slerp(l.lower.quaternion, Math.max(up, this.point));
+    if (this.point) l.end.quaternion.multiply(FLAT.setFromAxisAngle(SIDE, this.point * 1.1));
   }
+  /** duỗi mũi chân 0..1 */
+  private point = 0;
 }
-const UP = new THREE.Vector3(0, 1, 0), FLAT = new THREE.Quaternion();
+const UP = new THREE.Vector3(0, 1, 0), SIDE = new THREE.Vector3(1, 0, 0), FLAT = new THREE.Quaternion();

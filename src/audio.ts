@@ -118,6 +118,22 @@ export function play(sim: Sim) {
         else if (e.what === 'rush') { hiss(500, 0.9, 0.6, 0.4, 2600); for (let i = 0; i < 5; i++) drum(i * 0.12, 0.6); }
         else if (e.what === 'lock') tone(880, 1300, 0.12, 0.18, 'square');
         break;
+      case 'hip': hiss(700, 1.6, 0.2, 0.32, 2200); break;
+      case 'swoop':
+        if (e.what === 'call') { for (let i = 0; i < 16; i++) drum(i * 0.05, 0.2 + i * 0.02); hiss(900, 1.2, 0.3, 0.25, 2600); }
+        else if (e.what === 'sway') { hiss(380, 1.1, 0.42, 0.4, 1500); tone(150, 210, 0.3, 0.06, 'sawtooth'); drum(0, 0.6); }
+        else if (e.what === 'lock') { tone(990, 1400, 0.12, 0.18, 'square'); for (let i = 0; i < 6; i++) drum(i * 0.05, 0.35 + i * 0.08); }
+        else if (e.what === 'go') { hiss(500, 0.8, 0.55, 0.75, 4200); tone(220, 780, 0.42, 0.16, 'triangle'); }
+        else hiss(2400, 1, 0.4, 0.3, 400);
+        break;
+      case 'bot':
+        if (e.what === 'key') for (let i = 0; i < 3; i++) { hiss(3600 + Math.random() * 1600, 2.5, 0.025, 0.4, 2200, 'bandpass', i * 0.042); tone(260 + Math.random() * 90, 170, 0.025, 0.12, 'square', i * 0.042); }
+        else if (e.what === 'granted') { hiss(2200, 1, 0.07, 0.6, 900); [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.13, 0.17, 'square', 0.06 + i * 0.09)); hiss(300, 0.6, 1.1, 0.35, 2400, 'bandpass', 0.45); }
+        else if (e.what === 'enter') { tone(110, 28, 0.6, 1); hiss(500, 0.6, 0.45, 0.8, 90, 'lowpass'); hiss(3000, 3, 0.2, 0.25, 1200, 'bandpass', 0.05); tone(180, 520, 0.4, 0.12, 'sawtooth', 0.3); }
+        else if (e.what === 'lock') { tone(1500, 1500, 0.06, 0.2, 'square'); tone(1500, 1500, 0.06, 0.2, 'square', 0.11); hiss(700, 2, 0.35, 0.25, 2600, 'bandpass', 0.1); }
+        else if (e.what === 'shot') { hiss(2400, 0.6, 0.07, 0.75, 500); tone(230, 60, 0.07, 0.6, 'square'); }
+        else if (e.what === 'leave') hiss(350, 0.6, 1.3, 0.45, 2600);
+        break;
       case 'crew':
         if (e.what === 'call') for (let i = 0; i < 12; i++) { drum(i * 0.25, i % 2 ? 0.35 : 0.65); hiss(700, 1.4, 0.12, 0.2, 2200, 'bandpass', i * 0.25 + 0.12); }
         else if (e.what === 'smash' || e.what === 'break') { hiss(5200, 0.7, 0.35, 0.6, 7500, 'highpass'); for (const [f, d] of [[3100, 0], [4300, 0.03], [2500, 0.07], [5200, 0.11], [3700, 0.16]]) tone(f, f * 0.96, 0.16, 0.12, 'triangle', d); }

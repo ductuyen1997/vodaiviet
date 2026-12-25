@@ -7,7 +7,7 @@ const FILES = import.meta.glob<string>('./voice/*.m4a', { eager: true, query: '?
 export type Speaker = keyof typeof LINES;
 export interface Cue { who: Speaker; key: string; /** bên nào nói; null là trọng tài */ side: 0 | 1 | null; delay?: number; /** tiếng la, nhường lời thoại */ grunt?: boolean }
 /** ai đi cùng nhân vật nào lên sàn */
-const FRIENDS: Partial<Record<CharId, Speaker>> = { bay: 'dode', ong: 'sude', kha: 'de' };
+const FRIENDS: Partial<Record<CharId, Speaker>> = { bay: 'dode', ong: 'sude', kha: 'de', dev: 'robo' };
 
 /** từ sự kiện trong trận ra câu nói; dice() cho 0..1 để tiếng la không lặp đều đều */
 export function cues(sim: Sim, dice: () => number = Math.random): Cue[] {
@@ -27,8 +27,8 @@ export function cues(sim: Sim, dice: () => number = Math.random): Cue[] {
       if (f.move === 'mob') friend(e.who, 'beat');
       else if (f.move !== 'hurl') line(e.who, f.move === set.S ? 'S' : 'X'); // phóng dao thì đã hô lúc ném
     }
-    else if (e.type === 'squad' || e.type === 'crew' || e.type === 'mob') {
-      if (e.what === 'call' || e.what === 'miss') line(e.who, e.what); else if (e.what === 'enter') friend(e.who, 'yes');
+    else if (e.type === 'squad' || e.type === 'crew' || e.type === 'mob' || e.type === 'bot' || e.type === 'swoop') {
+      if (e.what === 'call' || (e.type === 'mob' || e.type === 'swoop') && e.what === 'miss') line(e.who, e.what); else if (e.what === 'enter') friend(e.who, 'yes');
       else if (e.type === 'mob' && e.what === 'rush') line(e.who, 'X');
     }
     else if (e.type === 'spear') { if (e.what === 'throw') line(e.who, 'H'); else if (e.what === 'pick') line(e.who, 'pick2'); else if (e.what === 'stick') line(e.who, 'miss'); }

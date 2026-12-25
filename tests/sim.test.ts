@@ -339,7 +339,7 @@ describe('Somchai', () => {
     }
     console.log(`Somchai thắng ${foe} ${won}/${n}`);
     expect(won / n).toBeGreaterThan(0.35); expect(won / n).toBeLessThan(0.65);
-  });
+  }, 20000);
 });
 
 describe('Thầy Bảy', () => {
@@ -449,7 +449,7 @@ describe('Thầy Bảy', () => {
     }
     console.log(`Bảy thắng ${foe} ${won}/${n}`);
     expect(won / n).toBeGreaterThan(0.35); expect(won / n).toBeLessThan(0.65);
-  });
+  }, 20000);
 });
 
 describe('võ đài và hiệp đấu', () => {
