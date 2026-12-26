@@ -4,6 +4,7 @@ import type { TrackId } from './score';
 import type { CharId } from './sim/chars';
 import type { Sim } from './sim/sim';
 import { cues, Voices } from './voice';
+import { Wake } from './wake';
 
 let ctx: AudioContext | null = null, out: GainNode, noise: AudioBuffer;
 export let muted = false;
@@ -29,21 +30,42 @@ export function castVoices(ids: CharId[]) { cast = [...ids]; if (voiceOn) voices
 export function greet(id: CharId, side: 0 | 1) { if (voiceOn) void voices?.say({ who: id, key: 'pick', side }); }
 export function talk(sim: Sim, royal = false) { if (voiceOn && voices) for (const c of cues(sim, Math.random, royal)) void voices.say(c, c.side === 1 && sim.f[0].char === sim.f[1].char); }
 export const spoken = () => voices?.spoken ?? [];
-let band: Music | null = null;
+let band: Music | null = null, motor: { a: OscillatorNode; b: OscillatorNode; f: BiquadFilterNode; g: GainNode } | null = null;
 /** nhạc nền; gọi mỗi khung hình. quiet = nhỏ lại khi tạm dừng */
 export function music(track: TrackId, tense: boolean, quiet: boolean) {
+  wake.tick();
   if (!ctx || ctx.state !== 'running') return;
   voices?.update();
   band ??= new Music(ctx, out, noise);
   band.update(track, tense, !musicOn ? 0 : quiet ? 0.4 : voices && voices.talk > ctx.currentTime ? 0.55 : 1);
 }
+/** iPhone đang gạt công tắc im lặng thì tắt luôn tiếng của trang web, trừ khi trang nói đây là tiếng cần phát (iOS 16.4 trở lên) */
+const session = (navigator as unknown as { audioSession?: { type: string } }).audioSession;
+const apple = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+/** iOS cũ hơn: phát lặp một tệp câm để cả trang được tính là đang phát nhạc */
+let still: HTMLAudioElement | null = null;
+function loud() {
+  if (session) { try { if (session.type !== 'playback') session.type = 'playback'; } catch { /* máy không cho thì thôi */ } return; }
+  if (!apple) return;
+  if (!still) {
+    const n = 4000, b = new DataView(new ArrayBuffer(44 + n)), text = (at: number, t: string) => [...t].forEach((c, i) => b.setUint8(at + i, c.charCodeAt(0)));
+    text(0, 'RIFF'); b.setUint32(4, 36 + n, true); text(8, 'WAVEfmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true);
+    b.setUint32(24, 8000, true); b.setUint32(28, 8000, true); b.setUint16(32, 1, true); b.setUint16(34, 8, true); text(36, 'data'); b.setUint32(40, n, true);
+    for (let i = 0; i < n; i++) b.setUint8(44 + i, 128); // 8 bit thì 128 là im lặng
+    still = new Audio(URL.createObjectURL(new Blob([b.buffer], { type: 'audio/wav' }))); still.loop = true; still.setAttribute('playsinline', '');
+  }
+  if (still.paused) void still.play().catch(() => {});
+}
+const wake = new Wake(() => new AudioContext(), () => performance.now());
 /** rời thẻ trình duyệt thì im hẳn, quay lại thì chơi tiếp */
-document.addEventListener('visibilitychange', () => { if (ctx) void (document.hidden ? ctx.suspend() : ctx.resume()); });
+const seen = () => { if (document.hidden) { wake.hide(); still?.pause(); } else wake.show(); };
+document.addEventListener('visibilitychange', seen); addEventListener('pageshow', seen); addEventListener('focus', seen);
 
-/** trình duyệt chỉ cho phát tiếng sau khi người chơi bấm phím hoặc chuột */
+/** trình duyệt chỉ cho phát tiếng sau khi người chơi bấm phím hoặc chuột; gọi ở mọi lần chạm để mở lại khi bị máy ngắt */
 export function unlock() {
-  if (ctx) { if (ctx.state !== 'running') void ctx.resume(); return; }
-  ctx = new AudioContext();
+  loud();
+  if (!wake.gesture()) return;
+  ctx = wake.ctx!; band = null; motor = null; // máy phát mới thì mọi thứ nối vào máy cũ phải dựng lại
   out = ctx.createGain(); out.gain.value = muted ? 0 : 0.5;
   const comp = ctx.createDynamicsCompressor(); out.connect(comp).connect(ctx.destination);
   noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
@@ -54,7 +76,7 @@ export function unlock() {
 export function toggleMute() { muted = !muted; if (ctx) out.gain.value = muted ? 0 : 0.5; return muted; }
 
 function hiss(freq: number, q: number, len: number, vol: number, to = freq, type: BiquadFilterType = 'bandpass', delay = 0) {
-  if (!ctx) return;
+  if (!ctx || ctx.state !== 'running') return;
   const t = ctx.currentTime + delay, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
   s.buffer = noise; f.type = type; f.Q.value = q;
   f.frequency.setValueAtTime(freq, t); f.frequency.exponentialRampToValueAtTime(to, t + len);
@@ -62,7 +84,7 @@ function hiss(freq: number, q: number, len: number, vol: number, to = freq, type
   s.connect(f).connect(g).connect(out); s.start(t, Math.random() * 0.5, len);
 }
 function tone(from: number, to: number, len: number, vol: number, type: OscillatorType = 'sine', delay = 0) {
-  if (!ctx) return;
+  if (!ctx || ctx.state !== 'running') return;
   const t = ctx.currentTime + delay, o = ctx.createOscillator(), g = ctx.createGain();
   o.type = type; o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(to, t + len);
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + len);
@@ -72,7 +94,7 @@ const drum = (delay: number, vol = 0.9) => { tone(150, 62, 0.5, vol, 'sine', del
 
 /** ngựa hí: tiếng rung cao vút rồi tuột dần xuống, lẫn hơi thở */
 function whinny(vol = 0.3) {
-  if (!ctx) return;
+  if (!ctx || ctx.state !== 'running') return;
   const t = ctx.currentTime, len = 1.15, o = ctx.createOscillator(), o2 = ctx.createOscillator(), lfo = ctx.createOscillator(), dep = ctx.createGain(), trem = ctx.createGain(), g = ctx.createGain(), f = ctx.createBiquadFilter();
   o.type = 'sawtooth'; o2.type = 'triangle';
   for (const [q, k] of [[o, 1], [o2, 2.01]] as const) { q.frequency.setValueAtTime(620 * k, t); q.frequency.linearRampToValueAtTime(1180 * k, t + 0.16); q.frequency.linearRampToValueAtTime(980 * k, t + 0.5); q.frequency.exponentialRampToValueAtTime(380 * k, t + len); }
@@ -207,9 +229,8 @@ export function play(sim: Sim) {
 }
 
 /** tiếng máy xe: cao độ và độ lớn bám theo tốc độ; gọi mỗi khung hình */
-let motor: { a: OscillatorNode; b: OscillatorNode; f: BiquadFilterNode; g: GainNode } | null = null;
 export function engine(sim: Sim, on: boolean) {
-  if (!ctx) return;
+  if (!ctx || ctx.state !== 'running') return;
   const b = on ? sim.bike : null;
   if (!motor) {
     if (!b) return;

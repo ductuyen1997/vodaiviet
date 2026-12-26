@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { NO_INPUT, Sim } from '../src/sim/sim';
-import { stick } from '../src/stick';
+import { Sit, stick } from '../src/stick';
 
 const at = (deg: number, far = 50) => { const r = (deg * Math.PI) / 180, i = stick(Math.cos(r) * far, -Math.sin(r) * far, 14); return (['u', 'd', 'l', 'r'] as const).filter(k => i[k]).join(''); };
 describe('cần hướng cảm ứng', () => {
@@ -16,4 +16,19 @@ describe('cần hướng cảm ứng', () => {
     s.f[0].x = -2.5; s.f[1].x = 2.5; run(30); run(4, R); run(4); run(2, R); expect(s.f[0].state).toBe('dash');
     run(60); run(4, L); run(1); run(3, R); run(2, { ...R, p: true }); expect(s.f[0].move).toBe('hurl');
   });
+});
+
+describe('nút Thiền', () => {
+  const play = (hold: number, n: number, before = 0) => {
+    const s = new Sim(false, ['lam', 'som']), b = new Sit(), seen = new Set<string>(); while (s.phase !== 'fight') s.step(NO_INPUT, NO_INPUT);
+    s.f[0].x = -2.5; s.f[1].x = 2.5; for (let k = 0; k < before; k++) s.step({ ...NO_INPUT, p: k < 2 }, NO_INPUT);
+    b.press(); const p0 = s.f[0].power;
+    for (let k = 0; k < n; k++) { if (k === hold) b.lift(); s.step({ ...NO_INPUT, d: b.down ?? false }, NO_INPUT); b.tick(s.f[0].state === 'zen'); seen.add(s.f[0].state); }
+    return { s, seen, got: s.f[0].power - p0 };
+  };
+  it('giữ thì ngồi và tích năng lượng, thả thì đứng dậy', () => {
+    const { s, seen, got } = play(120, 121); expect(seen.has('zen')).toBe(true); expect(s.f[0].state).toBe('zen'); expect(got).toBeGreaterThan(200); expect(play(120, 160).s.f[0].state).toBe('idle');
+  });
+  it('chạm nhanh không thành bước ngang', () => { const { s, seen } = play(3, 60); expect(seen.has('zen')).toBe(true); expect(seen.has('step')).toBe(false); expect(s.f[0].state).toBe('idle'); });
+  it('bấm lúc đang ra đòn thì xong đòn vẫn ngồi được', () => { expect(play(200, 150, 4).s.f[0].state).toBe('zen'); });
 });

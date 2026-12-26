@@ -1,6 +1,6 @@
 /** Phím ảo cho điện thoại và máy tính bảng: cần hướng bên trái, nút đánh bên phải. */
 import { NO_INPUT, type Input } from './sim/sim';
-import { stick } from './stick';
+import { Sit, stick } from './stick';
 
 const el = document.querySelector<HTMLElement>('#pad')!, base = el.querySelector<HTMLElement>('#stick')!, knob = base.querySelector<HTMLElement>('i')!, btns = [...el.querySelectorAll<HTMLElement>('#btns b')];
 /** mỗi ngón đang giữ gì: cần hướng hoặc một nút */
@@ -19,9 +19,14 @@ function near(e: PointerEvent) {
   for (const b of btns) { const r = b.getBoundingClientRect(), q = Math.hypot(e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2); if (q < r.width * 0.85 && q < d) { d = q; best = b; } }
   return best;
 }
+const sit = new Sit(); let zen = false;
+/** mỗi khung hình: người chơi đang ngồi thiền chưa, và võ sĩ này có chiêu K+G không */
+export function touchState(z: boolean, kg: boolean) { zen = z; document.body.classList.toggle('nokg', !kg); }
 const latch = (i: Partial<Input>) => { for (const k in i) if (i[k as keyof Input]) tapped[k as keyof Input] = true; };
-const keysOf = (b: HTMLElement | null): Partial<Input> => Object.fromEntries([...(b?.dataset.k ?? '')].map(c => [c, true]));
-const paint = () => { const held = [...fingers.values()].map(f => (f.dir ? null : f.b)); btns.forEach(b => b.classList.toggle('on', held.includes(b))); };
+const keysOf = (b: HTMLElement | null): Partial<Input> => (b?.dataset.k === 'z' || b?.dataset.k === 'kg' && document.body.classList.contains('nokg') ? {} : Object.fromEntries([...(b?.dataset.k ?? '')].map(c => [c, true])));
+/** ngón nào còn đè nút Thiền thì còn ngồi */
+const settle = () => { [...fingers.values()].some(f => !f.dir && f.b?.dataset.k === 'z') ? sit.press() : sit.lift(); };
+const paint = () => { const held = [...fingers.values()].map(f => (f.dir ? null : f.b)); btns.forEach(b => b.classList.toggle('on', held.includes(b))); settle(); };
 
 function press(e: PointerEvent) {
   const dir = e.clientX < innerWidth / 2;
@@ -45,10 +50,11 @@ el.addEventListener('contextmenu', e => e.preventDefault());
 export function touchInput(): Input {
   const i = { ...tapped };
   for (const f of fingers.values()) { const on: Partial<Input> = f.dir ? f.now : keysOf(f.b); for (const k in on) if (on[k as keyof Input]) i[k as keyof Input] = true; }
+  if (sit.down !== null) { i.d = sit.down; i.u = i.l = i.r = false; }
   return i;
 }
-export const touchTick = () => { Object.assign(tapped, NO_INPUT); };
-export function touchClear() { fingers.clear(); touchTick(); knob.style.translate = ''; paint(); }
+export const touchTick = () => { Object.assign(tapped, NO_INPUT); sit.tick(zen); };
+export function touchClear() { fingers.clear(); sit.clear(); touchTick(); knob.style.translate = ''; paint(); }
 
 // ---------- đang chơi bằng cảm ứng hay bằng phím ----------
 /** máy chỉ có màn hình cảm ứng: điện thoại, máy tính bảng */

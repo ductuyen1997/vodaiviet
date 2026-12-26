@@ -7,7 +7,7 @@ import '@fontsource/be-vietnam-pro/vietnamese-700.css';
 import './style.css';
 import { castVoices, engine, greet, music, musicOn, play, spoken, talk, toggleMusic, toggleMute, toggleVoice, unlock, voiceOn } from './audio';
 import { clearInput, endFrame, listen, readInput } from './input';
-import { canFull, onTouch, phone, setTouch, toggleFull } from './touch';
+import { canFull, onTouch, phone, setTouch, toggleFull, touchState } from './touch';
 import { ACTIONS, defaults, keyName, keyNames, load, PROFILES, rebind, RESERVED, save, type Action, type Profile } from './keys';
 import { PLACE_IDS, PLACES, type PlaceId } from './render/places';
 import { View, type Quality } from './render/view';
@@ -234,7 +234,8 @@ function drawHud(dt: number) {
     if (b.wins !== f.wins) { b.wins = f.wins; b.pips.innerHTML = Array.from({ length: WINS_NEEDED }, (_, k) => `<b class="${k < f.wins ? 'on' : ''}"></b>`).join(''); }
   });
   // nút Tuyệt chiêu trên màn hình cảm ứng chỉ sáng khi mình đủ năng lượng
-  document.body.classList.toggle('charged', sim.canSuper(mode === 'online' && match ? match.side : 0));
+  const mine = mode === 'online' && match ? match.side : 0;
+  document.body.classList.toggle('charged', sim.canSuper(mine)); touchState(sim.f[mine].state === 'zen', !!CHARS[sim.f[mine].char].set.KG);
   const sec = Math.ceil(sim.timer / 60), t = $('#timer');
   const text = mode === 'train' ? '∞' : String(sec);
   if (t.textContent !== text) t.textContent = text;
@@ -732,7 +733,7 @@ function help(from: () => void) {
   const h = { high: 'cao', mid: 'trung', low: 'thấp' };
   const moves = (id: CharId) => movesOf(id, m => Object.values(MOVES[m].next ?? {})).map(m => MOVES[m]).map(m => [m.cmd, `${m.name} · ${m.throwDir ? 'vật' : h[m.height]}`] as [string, string]);
   openMenu(`<h2>Cách chơi</h2><div class="cols">
-    <div><div class="tc"><h3>Điều khiển</h3>${rows([['Cần bên trái', 'di chuyển, kéo xuống để ngồi'], ['Chạm nhanh hai lần', 'chạm mép cần: lao tới hoặc lùi nhanh'], ['Đấm, Đá, Thủ', 'P, K, G trong bảng đòn'], ['Vật', 'P+G'], ['Tuyệt chiêu', 'P+K+G']])}</div>
+    <div><div class="tc"><h3>Điều khiển</h3>${rows([['Cần bên trái', 'di chuyển, kéo xuống để ngồi'], ['Chạm nhanh hai lần', 'chạm mép cần: lao tới hoặc lùi nhanh'], ['Đấm, Đá, Thủ', 'P, K, G trong bảng đòn'], ['P+G', 'vật, hoặc chiêu riêng của võ sĩ'], ['K+G', 'chiêu riêng; mờ đi nếu võ sĩ không có'], ['Tuyệt chiêu', 'P+K+G, cần đầy năng lượng'], ['Giữ Thiền', 'ngồi tích năng lượng, thả ra là đứng dậy']])}</div>
       <h3 class="kb">Phím</h3><div class="kb">${rows([...PROFILES.map(([p, name]) => { const k = keys[p], n = (a: Action) => esc(keyName(k[a][0])); return [name, `${n('u')} ${n('l')} ${n('d')} ${n('r')} · ${n('p')} đấm · ${n('k')} đá · ${n('g')} thủ`] as [string, string]; }), ['Esc', 'Tạm dừng']])}</div>
       <h3>Di chuyển</h3>${rows([['→ →', 'Lao tới'], ['← ←', 'Lùi nhanh'], ['↑', 'Bước ngang vào trong'], ['↓ ↓ thả ngay', 'Bước ngang ra ngoài'], ['G khi chạm đất', 'Bật dậy nhanh']])}
       <h3>Luật khắc chế</h3>${rows([['Đòn đánh', 'thắng vật'], ['Vật', 'thắng thủ đứng'], ['Thủ', 'thắng đòn đánh'], ['Ngồi', 'né đòn cao và vật, thua đòn trung'], ['Bước ngang', 'né đòn thẳng, thua đòn vòng']])}
@@ -775,7 +776,8 @@ listen(code => {
   return false;
 }, code => !menu.innerHTML && (mode === 'duo' ? [keys.p1, keys.p2] : [keys.solo]).some(k => Object.values(k).flat().includes(code)));
 // chạm màn hình: trình duyệt chỉ cho phát tiếng lúc nhấc ngón tay lên
-for (const t of ['pointerdown', 'pointerup', 'click']) addEventListener(t, unlock);
+for (const t of ['touchend', 'pointerup', 'click', 'keydown']) addEventListener(t, unlock, { capture: true, passive: true });
+addEventListener('pointerdown', e => { if (e.pointerType !== 'touch') unlock(); }, true);
 $('#pause').onclick = () => { if (!menu.innerHTML && mode !== 'demo' && mode !== 'select') pauseMenu(); };
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) hiddenAt = performance.now();

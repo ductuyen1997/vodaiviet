@@ -156,10 +156,11 @@ body.touch.pad #pad { display: block; position: fixed; inset: 0; touch-action: n
 #stick i { position: absolute; inset: 31%; border-radius: 50%; background: rgb(246 234 208 / .75); }
 #btns { position: absolute; right: calc(16px + env(safe-area-inset-right)); bottom: calc(18px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(3, var(--b)); gap: calc(var(--b) * .13); }
 #btns b { height: var(--b); display: grid; place-content: center; text-align: center; border-radius: 50%; font: 400 calc(var(--b) * .245)/1.1 var(--display); color: #fff; background: rgb(179 34 26 / .72); border: 3px solid rgb(246 234 208 / .55); }
-#btns b:nth-child(5) { background: rgb(37 97 168 / .75); } #btns b:nth-child(6) { background: rgb(31 19 16 / .7); }
+#btns [data-k=k] { background: rgb(37 97 168 / .75); } #btns [data-k=g] { background: rgb(31 19 16 / .7); }
 #btns .mix { background: rgb(31 19 16 / .55); color: var(--giay); font-size: calc(var(--b) * .22); scale: .9; }
 #btns .top { color: var(--muc); background: rgb(242 193 46 / .85); font-size: calc(var(--b) * .19); }
 body:not(.charged) #btns .top { color: var(--giay); background: rgb(31 19 16 / .55); opacity: .6; }
+#btns .top { grid-column: 3; } #btns .sit { grid-column: 2; background: rgb(30 96 92 / .78); } body.nokg #btns [data-k=kg] { opacity: .3; }
 body.charged #btns .top { border-color: #9fe3ff; opacity: 1; animation: pulse .8s infinite; }
 #btns b.on { filter: brightness(1.5); scale: .92; border-color: #fff; }
 body.touch.pad #pause { display: block; position: fixed; top: calc(62px + env(safe-area-inset-top)); left: 50%; translate: -50%; width: 48px; height: 44px; border: 0; background: rgb(31 19 16 / .6) linear-gradient(90deg, var(--giay) 5px, transparent 5px 10px, var(--giay) 10px) center / 15px 18px no-repeat; }
@@ -196,9 +197,9 @@ body.touch .panel .list button { background: rgb(48 30 25 / .82); } body.touch .
   body.touch.play #stage, body.touch.play #banner { bottom: auto; height: 60dvh; }
   body.touch.play #stage canvas { bottom: auto; }
   body.touch.pad #pad { top: 60dvh; background: linear-gradient(#2c1a15, var(--muc)); --b: clamp(50px, 15.5vw, 92px); }
-  #stick { bottom: calc(24px + env(safe-area-inset-bottom)); left: 14px; } #btns { bottom: calc(30px + env(safe-area-inset-bottom)); right: 12px; }
+  #stick { bottom: calc(24px + env(safe-area-inset-bottom)); left: 14px; } #btns { bottom: calc(14px + env(safe-area-inset-bottom)); right: 12px; gap: 6px; }
   body.touch .panel .list button { min-height: 46px; }
-  body.touch #train { top: calc(60dvh + 6px); left: 10px; right: 10px; width: auto; }
+  body.touch #train { top: auto; bottom: calc(40dvh + 6px); left: 10px; right: 10px; width: auto; }
   body.touch #readout { grid-template-columns: 1fr auto 1fr auto; gap: 0 12px; }
   body.touch #net { bottom: auto; top: calc(60dvh - 26px); }
   .chosen { flex-wrap: wrap; } .chosen .info { width: 100%; order: -1; padding: 0 12px; }

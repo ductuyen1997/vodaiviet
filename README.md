@@ -11,6 +11,7 @@ Game đối kháng 3D 1 chọi 1, lấy cảm hứng từ Virtua Fighter 2. Thre
 - `src/sim/ride.ts`: đường chạy của xe trong tuyệt chiêu Gọi Exciter (hình xe ở `src/render/bike.ts`).
 - `src/render/belt.ts`, `src/render/bolts.ts`, `src/render/cable.ts`, `src/render/orb.ts`: dây đai mềm, tia điện, cầu điện, nắp hầm và dây điện dưới sàn của Thầy Bảy.
 - `src/render/robot.ts`: bàn phím cơ, màn hình gõ mật mã và robot cầm súng của Anh IT.
+- `src/wake.ts`: giữ máy phát tiếng luôn sống trên iPhone (mở khi nhấc ngón tay, dựng lại khi bị cuộc gọi hay Siri làm kẹt).
 - `src/render/horse.ts`: ngựa chiến của Tướng Quân (thân uốn được ở cổ, bốn chân tự tìm chỗ đặt vó, tư thế theo đòn); `src/render/general.ts`: đại đao, giáp, mũ trụ.
 - `src/render/lasso.ts`: phần đuôi sợi dây đu khi Cô Mây quấn đối thủ (nối liền với `rope.ts`) và chùm sao chóng mặt.
 - `src/render/court.ts`: ba toong, hèo, thẻ lệnh, áo gấm trong phiên tòa của Ông Hội Đồng. Chủ tọa luôn ở phía bắc đài (z âm); Pháp trường và Cung điện dùng luôn vị quan, vị vua ngồi sẵn ở đó, Sân đình thì phán quan bước lên đài.
@@ -27,7 +28,7 @@ Game đối kháng 3D 1 chọi 1, lấy cảm hứng từ Virtua Fighter 2. Thre
 - `src/sim/ai.ts`: máy đối thủ và ba mức độ khó.
 - `src/lines.json`: lời thoại từng nhân vật. Giọng thu bằng model VieNeu-TTS v3 Turbo (Apache 2.0). Sửa xong thì thu lại bằng `tools/voice.py`, cách cài ghi ở đầu tệp, chỉ chạy trên macOS; `src/voice.ts` quyết định lúc nào nói câu nào.
 - `src/sim/exact.ts`: sin, cos… tự viết để mọi trình duyệt tính ra đúng một kết quả. Trong `src/sim` (trừ `ai.ts`) không dùng `Math.sin`, `Math.random`…
-- `src/touch.ts`, `src/stick.ts`: cần hướng và nút bấm cảm ứng cho điện thoại. Biểu tượng và khai báo cài lên màn hình chính nằm ở `public/`.
+- `src/touch.ts`, `src/stick.ts`: cần hướng và nút bấm cảm ứng cho điện thoại; nút Thiền bấm hộ ↓ ↓ giữ. Biểu tượng và khai báo cài lên màn hình chính nằm ở `public/`.
 - `src/net/rollback.ts`: đấu qua mạng, đoán phím đối thủ rồi tua lại khi đoán sai; `src/net/online.ts`: nối hai trình duyệt.
 - `server/cup.ts`: luật giải đấu 4 và 8 người; `src/bracket.ts`: vẽ nhánh đấu; `src/name.ts`: làm sạch tên người chơi.
 - `server/lobby.ts`: sảnh ghép cặp; `server/worker.ts`: bản chạy trên Cloudflare; `server/dev.ts`: bản chạy kèm `npm run dev`.

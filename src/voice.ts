@@ -101,7 +101,7 @@ export class Voices {
 
   private load(who: string, key: string) {
     const name = `${who}-${key}`; let b = this.bufs.get(name);
-    if (!b) this.bufs.set(name, (b = fetch(FILES[`./voice/${name}.m4a`]).then(r => r.arrayBuffer()).then(a => this.ctx.decodeAudioData(a)).catch(() => null)));
+    if (!b) this.bufs.set(name, (b = fetch(FILES[`./voice/${name}.m4a`]).then(r => { if (!r.ok) throw r.status; return r.arrayBuffer(); }).then(a => this.ctx.decodeAudioData(a)).catch(() => { this.bufs.delete(name); return null; }))) // mạng chập chờn thì lần sau tải lại;
     return b;
   }
   /** tải trước giọng của trọng tài, hai võ sĩ và người đi cùng */
