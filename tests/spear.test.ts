@@ -5,21 +5,22 @@ import { hasPole, MAX_HP, NO_INPUT, POWER, RING, setOf, Sim, type Input } from '
 const I = (o: Partial<Input> = {}): Input => ({ ...NO_INPUT, ...o });
 const run = (s: Sim, n: number, a: Partial<Input> = {}, b: Partial<Input> | ((s: Sim) => Partial<Input>) = {}) => { for (let i = 0; i < n; i++) s.step(I(a), I(typeof b === 'function' ? b(s) : b)); };
 const vs = (gap: number, mid = 0) => { const s = new Sim(false, ['tu', 'lam']); while (s.phase !== 'fight') s.step(I(), I()); s.f.forEach(f => (f.power = POWER.max)); s.f[0].x = mid - gap / 2; s.f[1].x = mid + gap / 2; return s; };
-/** ←, →, P */
-const hurl = (s: Sim, foe: Partial<Input> | ((s: Sim) => Partial<Input>) = {}, wait = 130) => { run(s, 3, { l: true }, foe); run(s, 2, {}, foe); run(s, 3, { r: true }, foe); run(s, 2, { r: true, p: true }, foe); run(s, wait, {}, foe); };
+/** K+G */
+const hurl = (s: Sim, foe: Partial<Input> | ((s: Sim) => Partial<Input>) = {}, wait = 130) => { run(s, 8, {}, foe); run(s, 2, { k: true, g: true }, foe); run(s, wait, {}, foe); };
 
 describe('phóng dao', () => {
-  it('← → P phóng trúng ở mọi tầm; phóng xong thì tay không', () => {
+  it('K+G phóng trúng ở mọi tầm; phóng xong thì tay không', () => {
     for (const gap of [1, 2.5, 5, 9]) {
       const s = vs(gap); hurl(s);
       expect(s.last?.move, `cách ${gap} m`).toBe('hurl'); expect(s.f[1].hp).toBe(MAX_HP - MOVES.hurl.damage);
       expect(hasPole(s.f[0])).toBe(false); expect(s.spears[0]?.phase).toBe('rest'); expect(s.spears[0]?.stuck).toBe(false);
     }
   });
-  it('gõ → P, hoặc lùi lâu rồi mới → P, thì vẫn là Xốc tới', () => {
-    const a = vs(1.6); run(a, 2, { r: true, p: true }); run(a, 60); expect(a.last?.move).toBe('lunge');
-    const b = vs(1.6); run(b, 40, { l: true }); run(b, 3, { r: true }); run(b, 2, { r: true, p: true }); expect(b.f[0].move).toBe('lunge'); expect(b.f[0].armed).toBe(true);
+  it('bấm K, G lệch nhau vài khung vẫn phóng; ← → P giờ là Xốc tới', () => {
+    for (const [a, b] of [[{ k: true }, { k: true, g: true }], [{ g: true }, { k: true, g: true }]]) { const s = vs(4); run(s, 2, a); run(s, 2, b); expect(s.f[0].move).toBe('hurl'); }
+    const s = vs(4); run(s, 3, { l: true }); run(s, 2); run(s, 3, { r: true }); run(s, 2, { r: true, p: true }); expect(s.f[0].move).toBe('lunge'); expect(s.f[0].armed).toBe(true);
   });
+  it('tay không thì K+G không ra gì lạ, nhặt dao lại mới phóng được', () => { const s = vs(5); hurl(s, { d: true }); expect(setOf(s.f[0]).KG).toBeUndefined(); run(s, 2, { k: true, g: true }); expect(s.f[0].move).not.toBe('hurl'); });
   it('thủ thì đỡ, ngồi hoặc bước ngang thì né; hụt thì dao cắm lại trong đài', () => {
     const g = vs(4); hurl(g, { g: true }); expect(g.f[1].hp).toBe(MAX_HP); expect(g.last?.result).toBe('guard');
     const d = vs(4); hurl(d, { d: true }); expect(d.f[1].hp).toBe(MAX_HP); expect(d.spears[0]).toMatchObject({ phase: 'rest', stuck: true });

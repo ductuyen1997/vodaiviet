@@ -199,7 +199,7 @@ export const MOVES: Record<MoveId, Move> = {
     reach: 1.85, width: 1.2, circular: true, onHit: 0, onGuard: -19, effect: 'knockdown', advance: 0.05, push: 0.012, ground: true, crouching: true,
   },
   hurl: { // startup là lúc dao rời tay; reach chỉ để máy biết đòn này tới rất xa
-    name: 'Tuyệt chiêu Phóng lợn', cmd: '← → P', height: 'high', startup: 24, active: 1, recovery: 24, damage: 52,
+    name: 'Tuyệt chiêu Phóng lợn', cmd: 'K+G', height: 'high', startup: 24, active: 1, recovery: 24, damage: 52,
     reach: 9, width: 0.38, onHit: 0, onGuard: -10, effect: 'knockdown', advance: 0.15, push: 0.05, super: true, ranged: true, hurl: true,
   },
   rush: {

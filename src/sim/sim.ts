@@ -41,8 +41,7 @@ export interface Fighter {
   /** +1 / -1: phía bước ngang theo pháp tuyến góc nhìn */
   stepDir: number;
   hitHeight: 'high' | 'mid' | 'low';
-  /** bf: vừa gõ ← rồi → ngay trước khi bấm */
-  buf: { btn: Button; dir: Dir; age: number; bf?: boolean } | null;
+  buf: { btn: Button; dir: Dir; age: number } | null;
   /** còn cầm binh khí; chỉ có nghĩa với người có binh khí */
   armed: boolean;
   prev: Input;
@@ -497,7 +496,7 @@ export class Sim {
     else if ((pe && i.g) || (ge && i.p && s.p <= 3)) f.buf = { btn: 'T', dir, age: 0 };
     else if ((pe && i.k && s.k <= 3) || (ke && i.p && s.p <= 3)) f.buf = { btn: 'S', dir, age: 0 };
     else if (setOf(f).KG && ((ke && i.g) || (ge && i.k && s.k <= 3))) f.buf = { btn: 'KG', dir, age: 0 };
-    else if (pe) f.buf = { btn: 'P', dir, age: 0, bf: s.f <= 12 && s.b > s.f && s.b <= 30 && !dir.d && !dir.b };
+    else if (pe) f.buf = { btn: 'P', dir, age: 0 };
     else if (ke) f.buf = { btn: 'K', dir, age: 0 };
     f.dir = dir;
     f.prev = i;
@@ -543,7 +542,6 @@ export class Sim {
     if (btn === 'S') return set.S;
     if (btn === 'KG') return set.KG ?? null;
     if (btn === 'P') {
-      if (f.buf.bf && set.bfP) return set.bfP;
       if (dir.d && o.state === 'down' && this.dist() < 2.1) return set.G;
       if (dir.d) return dir.f ? set.dfP : set.dP;
       return dir.f ? set.fP : set.P;

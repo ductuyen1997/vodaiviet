@@ -11,10 +11,10 @@ describe('cần hướng cảm ứng', () => {
     expect(at(0, 8)).toBe('');
     for (let a = 0; a < 360; a++) expect(['r', 'u', 'l', 'd', 'dr', 'dl'], `${a}°`).toContain(at(a));
   });
-  it('chạm hai lần vào mép phải là lao tới, gạt trái sang phải rồi đấm ra đòn lùi tới', () => {
+  it('chạm hai lần vào mép phải là lao tới; gạt trái sang phải rồi đấm vẫn là đòn tới', () => {
     const s = new Sim(true, ['tu', 'lam']), run = (n: number, i = NO_INPUT) => { for (let k = 0; k < n; k++) s.step(i, NO_INPUT); }, R = stick(50, 4, 14), L = stick(-50, 4, 14);
     s.f[0].x = -2.5; s.f[1].x = 2.5; run(30); run(4, R); run(4); run(2, R); expect(s.f[0].state).toBe('dash');
-    run(60); run(4, L); run(1); run(3, R); run(2, { ...R, p: true }); expect(s.f[0].move).toBe('hurl');
+    run(60); run(4, L); run(1); run(3, R); run(2, { ...R, p: true }); expect(s.f[0].move).toBe('lunge');
   });
 });
 

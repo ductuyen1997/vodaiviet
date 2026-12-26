@@ -248,7 +248,7 @@ export class AI {
       if (dist < 1.15 && !op.low) return this.press(r < 0.5 && !this.sim.canOrb(me) && !this.sim.canDdos(me) ? { p: true, g: true } : { b: true, p: true, g: true });
       return dist > 1.6 ? this.tap2({ f: true }) : this.hold(dist > 1.1 ? { f: true } : {}, 6);
     }
-    if (hasPole(me) && dist > 1.7 && !op.low && this.rnd() < (dist > 2.6 ? 0.04 : 0.008) * (CHARS[op.char].palm ? 2.5 : 1)) { this.q.push({ b: true }, { b: true }, {}, { f: true }, { f: true, p: true }, {}); return; }
+    if (hasPole(me) && dist > 1.7 && !op.low && this.rnd() < (dist > 2.6 ? 0.04 : 0.008) * (CHARS[op.char].palm ? 2.5 : 1)) return this.press({ k: true, g: true });
     const lost = this.sim.carts[this.id] ?? this.sim.spears[this.id];
     if (lost?.phase === 'rest') {
       // mất dao, mất võng: đối thủ ở xa thì đi lấy lại, ở gần thì vừa đánh vừa tìm cách tới đó

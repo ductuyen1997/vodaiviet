@@ -19,7 +19,7 @@ import { pack, Rollback } from './net/rollback';
 import { AI, type Level } from './sim/ai';
 import { CHAR_IDS, CHARS, movesOf, type CharId } from './sim/chars';
 import { MOVES, type Move } from './sim/moves';
-import { MAX_HP, NO_INPUT, POWER, Sim, WINS_NEEDED, type Input } from './sim/sim';
+import { MAX_HP, NO_INPUT, POWER, setOf, Sim, WINS_NEEDED, type Input } from './sim/sim';
 
 type Mode = 'demo' | 'cpu' | 'duo' | 'train' | 'select' | 'online';
 const DUMMIES = ['Đứng yên', 'Ngồi', 'Thủ đứng', 'Thủ ngồi', 'Đánh trả'] as const;
@@ -235,7 +235,7 @@ function drawHud(dt: number) {
   });
   // nút Tuyệt chiêu trên màn hình cảm ứng chỉ sáng khi mình đủ năng lượng
   const mine = mode === 'online' && match ? match.side : 0;
-  document.body.classList.toggle('charged', sim.canSuper(mine)); touchState(sim.f[mine].state === 'zen', !!CHARS[sim.f[mine].char].set.KG);
+  document.body.classList.toggle('charged', sim.canSuper(mine)); touchState(sim.f[mine].state === 'zen', !!setOf(sim.f[mine]).KG);
   const sec = Math.ceil(sim.timer / 60), t = $('#timer');
   const text = mode === 'train' ? '∞' : String(sec);
   if (t.textContent !== text) t.textContent = text;

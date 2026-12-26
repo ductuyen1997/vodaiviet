@@ -4,8 +4,7 @@ import type { MoveId } from './moves';
 export type CharId = 'lam' | 'som' | 'tu' | 'bay' | 'kha' | 'ken' | 'ong' | 'dev' | 'may' | 'hip' | 'hoi' | 'tuong';
 /** u ↑, d ↓, f →, b ←; S = P+K, G = P khi địch nằm; X = P+K+G, không phải ai cũng có */
 type Cmd = 'P' | 'dP' | 'fP' | 'dfP' | 'K' | 'uK' | 'dK' | 'fK' | 'bK' | 'S' | 'T' | 'bT' | 'G';
-/** bfP = ←, → rồi P */
-export type MoveSet = Record<Cmd, MoveId> & { X?: MoveId; bfP?: MoveId; /** K+G */ KG?: MoveId };
+export type MoveSet = Record<Cmd, MoveId> & { X?: MoveId; /** K+G */ KG?: MoveId };
 
 const VOVINAM: MoveSet = {
   P: 'jab', dP: 'lowP', fP: 'elbow', dfP: 'upper', K: 'highK', uK: 'flyK', dK: 'sweep', fK: 'sideK', bK: 'spinK',
@@ -47,8 +46,8 @@ export const CHARS: Record<CharId, Character> = {
     set: { ...VOVINAM, K: 'roundK', dK: 'lowK', fK: 'teep', bK: 'backElbow', KG: 'faceK', S: 'clinch', X: 'climb' },
   },
   tu: {
-    id: 'tu', name: 'Tú Phố', style: 'Dao phóng lợn', about: 'Đánh rất xa nhưng chậm, sợ bị áp sát.', pole: true, stats: { speed: 2, power: 4, reach: 5 },
-    set: { ...VOVINAM, P: 'thrust', dP: 'poke', fP: 'lunge', dfP: 'poleUp', K: 'stomp', dK: 'poleSweep', bK: 'poleSpin', S: 'rush', X: 'ride', bfP: 'hurl' },
+    id: 'tu', name: 'Tú Phố', style: 'Dao phóng lợn', about: 'Đánh rất xa nhưng chậm, phóng được cả dao.', pole: true, stats: { speed: 2, power: 4, reach: 5 },
+    set: { ...VOVINAM, P: 'thrust', dP: 'poke', fP: 'lunge', dfP: 'poleUp', K: 'stomp', dK: 'poleSweep', bK: 'poleSpin', S: 'rush', X: 'ride', KG: 'hurl' },
     bare: { ...VOVINAM, K: 'stomp', S: 'spinK' },
   },
   bay: {
