@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { AI } from '../src/sim/ai';
 import { MOVES, type MoveId } from '../src/sim/moves';
 import { onRope, poseFor } from '../src/render/poses';
-import { MAX_HP, NO_INPUT, RING, Sim, SWOOP, type Input } from '../src/sim/sim';
+import { MAX_HP, NO_INPUT, POWER, RING, Sim, SWOOP, type Input } from '../src/sim/sim';
 
 const I = (o: Partial<Input> = {}): Input => ({ ...NO_INPUT, ...o });
 const run = (s: Sim, n: number, a: Partial<Input> = {}, b: Partial<Input> = {}) => { for (let i = 0; i < n; i++) s.step(I(a), I(b)); };
-const vs = (gap = 1.8) => { const s = new Sim(false, ['may', 'lam']); while (s.phase !== 'fight') s.step(I(), I()); s.f[0].x = -gap / 2; s.f[1].x = gap / 2; return s; };
+const vs = (gap = 1.8) => { const s = new Sim(false, ['may', 'lam']); while (s.phase !== 'fight') s.step(I(), I()); s.f.forEach(f => (f.power = POWER.max)); s.f[0].x = -gap / 2; s.f[1].x = gap / 2; return s; };
 const X = { p: true, k: true, g: true };
 const call = (s: Sim, foe: (s: Sim) => Partial<Input> = () => ({}), n = 420) => {
   const seen = new Set<string>(), said: string[] = [], reach: number[] = []; let high = 0, jump = 0;

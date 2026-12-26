@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { MOVES } from '../src/sim/moves';
-import { hasPole, MAX_HP, NO_INPUT, RING, setOf, Sim, type Input } from '../src/sim/sim';
+import { hasPole, MAX_HP, NO_INPUT, POWER, RING, setOf, Sim, type Input } from '../src/sim/sim';
 
 const I = (o: Partial<Input> = {}): Input => ({ ...NO_INPUT, ...o });
 const run = (s: Sim, n: number, a: Partial<Input> = {}, b: Partial<Input> | ((s: Sim) => Partial<Input>) = {}) => { for (let i = 0; i < n; i++) s.step(I(a), I(typeof b === 'function' ? b(s) : b)); };
-const vs = (gap: number, mid = 0) => { const s = new Sim(false, ['tu', 'lam']); while (s.phase !== 'fight') s.step(I(), I()); s.f[0].x = mid - gap / 2; s.f[1].x = mid + gap / 2; return s; };
+const vs = (gap: number, mid = 0) => { const s = new Sim(false, ['tu', 'lam']); while (s.phase !== 'fight') s.step(I(), I()); s.f.forEach(f => (f.power = POWER.max)); s.f[0].x = mid - gap / 2; s.f[1].x = mid + gap / 2; return s; };
 /** ←, →, P */
 const hurl = (s: Sim, foe: Partial<Input> | ((s: Sim) => Partial<Input>) = {}, wait = 130) => { run(s, 3, { l: true }, foe); run(s, 2, {}, foe); run(s, 3, { r: true }, foe); run(s, 2, { r: true, p: true }, foe); run(s, wait, {}, foe); };
 
@@ -33,7 +33,7 @@ describe('phóng dao', () => {
   });
   it('tay không: đòn đấm thường, không phóng tiếp, không gọi xe; đứng xa thì ↓ P không nhặt được', () => {
     const s = vs(5); hurl(s, { d: true }); expect(setOf(s.f[0]).P).toBe('jab'); expect(setOf(s.f[0]).X).toBeUndefined();
-    run(s, 2, { p: true, k: true, g: true }); run(s, 50); expect(s.bike).toBeNull(); expect(s.f[0].rides).toBe(1);
+    run(s, 2, { p: true, k: true, g: true }); run(s, 50); expect(s.bike).toBeNull(); expect(s.f[0].power).toBe(POWER.max);
     run(s, 2, { d: true, p: true }); expect(s.f[0].move).toBe('lowP'); run(s, 60); expect(s.f[0].armed).toBe(false);
   });
   it('tới gần rồi ↓ P thì nhặt lại, có dao và bộ đòn cũ; bị đánh lúc đang cúi thì chưa nhặt được', () => {

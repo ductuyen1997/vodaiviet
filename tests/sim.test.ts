@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { AI } from '../src/sim/ai';
 import type { CharId } from '../src/sim/chars';
 import { MOVES, total, type MoveId } from '../src/sim/moves';
-import { CLIMB, CLINCH, JOLT, MAX_HP, NO_INPUT, RING, SCISSOR, SCISSOR_ARM, Sim, SQUAD, type Input } from '../src/sim/sim';
+import { CLIMB, CLINCH, JOLT, MAX_HP, NO_INPUT, POWER, RING, SCISSOR, SCISSOR_ARM, Sim, SQUAD, type Input } from '../src/sim/sim';
 
 const I = (o: Partial<Input> = {}): Input => ({ ...NO_INPUT, ...o });
 
 /** hai võ sĩ sát nhau, P1 bên trái, sẵn sàng đánh */
 function ready(gap = 1, chars: [CharId, CharId] = ['lam', 'som']) {
   const s = new Sim(false, chars);
-  while (s.phase !== 'fight') s.step(I(), I());
+  while (s.phase !== 'fight') s.step(I(), I()); s.f.forEach(f => (f.power = POWER.max));
   s.f[0].x = -gap / 2; s.f[1].x = gap / 2;
   return s;
 }
@@ -147,7 +147,7 @@ describe('tuyệt chiêu kẹp cổ', () => {
       const s = ready(1.5); for (const f of s.f) { f.x += x; f.z += z; }
       const pounds: string[] = []; run(s, 2, S);
       for (let i = 0; i < 260; i++) { s.step(I(), I({ g: i % 4 < 2, p: i % 6 === 0 && s.f[1].state === 'down' })); for (const e of s.events) if (e.type === 'pound') pounds.push(s.f[1].state); if (s.f[0].t === SCISSOR.punch - 1 && s.f[0].state === 'throwing') expect(s.f[1].hp).toBe(MAX_HP - MOVES.scissor.damage + SCISSOR.extra); }
-      expect(pounds, `${x},${z}`).toEqual(['down']); expect(s.f[1].hp).toBe(MAX_HP - MOVES.scissor.damage); expect(s.f[0].rides).toBe(0);
+      expect(pounds, `${x},${z}`).toEqual(['down']); expect(s.f[1].hp).toBe(MAX_HP - MOVES.scissor.damage); expect(s.f[0].power).toBe(0);
     }
   });
   it('trúng người đứng: quật ngã, cả hai trở lại bình thường', () => {
@@ -197,7 +197,7 @@ describe('tuyệt chiêu kẹp cổ', () => {
 describe('Tú Phố', () => {
   const vs = (gap: number) => {
     const s = new Sim(false, ['tu', 'lam']);
-    while (s.phase !== 'fight') s.step(I(), I());
+    while (s.phase !== 'fight') s.step(I(), I()); s.f.forEach(f => (f.power = POWER.max));
     s.f[0].x = -gap / 2; s.f[1].x = gap / 2;
     return s;
   };
@@ -252,7 +252,7 @@ describe('Tú Phố', () => {
     });
     it('mỗi hiệp một lần; bấm lệch vài khung vẫn ra; Lam không gọi được', () => {
       const s = vs(1.8); run(s, 1, { p: true }); run(s, 2, { p: true, k: true }); run(s, 2, X); run(s, 3);
-      expect(s.f[0].state).toBe('call'); expect(s.f[0].rides).toBe(0);
+      expect(s.f[0].state).toBe('call'); expect(s.f[0].power).toBe(0);
       const l = ready(1.8); run(l, 2, X); run(l, 4);
       expect(l.f[0].state).not.toBe('call');
     });
@@ -294,7 +294,7 @@ describe('Tú Phố', () => {
 
 describe('Somchai', () => {
   const vs = (gap: number, foe: 'lam' | 'bay' = 'lam') => {
-    const s = new Sim(false, ['som', foe]); while (s.phase !== 'fight') s.step(I(), I());
+    const s = new Sim(false, ['som', foe]); while (s.phase !== 'fight') s.step(I(), I()); s.f.forEach(f => (f.power = POWER.max));
     s.f[0].x = -gap / 2; s.f[1].x = gap / 2; return s;
   };
   const X = { p: true, k: true, g: true };
@@ -317,7 +317,7 @@ describe('Somchai', () => {
       run(s, 2, X);
       for (let i = 0; i < 330; i++) { s.step(I(), I()); for (const e of s.events) if (e.type === 'pound') e.last ? end++ : n++; top = Math.max(top, s.f[0].state === 'throwing' && s.f[1].state === 'thrown' ? s.f[0].y : 0); }
       expect([n, end]).toEqual([CLIMB.hits, 1]); expect(top).toBeCloseTo(CLIMB.lift, 2);
-      expect(s.f[1].hp).toBe(MAX_HP - MOVES.climb.damage); expect(s.f[0].state).toBe('idle'); expect(s.f[0].y).toBe(0); expect(s.f[0].rides).toBe(0);
+      expect(s.f[1].hp).toBe(MAX_HP - MOVES.climb.damage); expect(s.f[0].state).toBe('idle'); expect(s.f[0].y).toBe(0); expect(s.f[0].power).toBe(0);
     }
   });
   it('mưa chỏ: thủ không đỡ được (kể cả thế thủ có điện), ngồi hoặc bước ngang thì né được, mỗi hiệp một lần', () => {
@@ -345,7 +345,7 @@ describe('Somchai', () => {
 describe('Thầy Bảy', () => {
   const vs = (gap: number) => {
     const s = new Sim(false, ['bay', 'lam']);
-    while (s.phase !== 'fight') s.step(I(), I());
+    while (s.phase !== 'fight') s.step(I(), I()); s.f.forEach(f => (f.power = POWER.max));
     s.f[0].x = -gap / 2; s.f[1].x = gap / 2;
     return s;
   };
@@ -388,7 +388,7 @@ describe('Thầy Bảy', () => {
       const r = call(vs(1.8));
       expect(r.seen).toEqual(['enter', 'charge', 'shock', 'leave']); expect(r.onStage).toBe(true); expect(r.beats).toBe(8);
       expect(r.s.f[1].hp).toBe(MAX_HP - MOVES.zap.damage); expect(r.s.squad).toBeNull();
-      expect(r.s.isNeutral(r.s.f[0]) && r.s.isNeutral(r.s.f[1])).toBe(true); expect(r.s.f[0].rides).toBe(0);
+      expect(r.s.isNeutral(r.s.f[0]) && r.s.isNeutral(r.s.f[1])).toBe(true); expect(r.s.f[0].power).toBe(0);
     });
     it('vòng điện chốt rồi mới bước ngang thì né được; bấm sớm trong lúc diễn cảnh thì vô ích', () => {
       const r = call(vs(1.8), s => ({ u: s.squad?.phase === 'charge' && s.squad.t >= SQUAD.lock + 2 }));
@@ -411,7 +411,7 @@ describe('Thầy Bảy', () => {
   });
   describe('nội công hộ thân: đánh vào lúc đang thủ thì bị giật ngược', () => {
     const back = (foe: 'lam' | 'tu' | 'bay', input: Partial<Input>, guard: Partial<Input>, gap = 1) => {
-      const s = new Sim(false, [foe, 'bay']); while (s.phase !== 'fight') s.step(I(), I());
+      const s = new Sim(false, [foe, 'bay']); while (s.phase !== 'fight') s.step(I(), I()); s.f.forEach(f => (f.power = POWER.max));
       s.f[0].x = -gap / 2; s.f[1].x = gap / 2; let jolts = 0;
       for (let i = 0; i < 90; i++) { s.step(I(i > 1 && i < 4 ? input : {}), I(guard)); jolts += s.events.filter(e => e.type === 'zap' && e.what === 'jolt').length; }
       return { s, jolts };
@@ -428,7 +428,7 @@ describe('Thầy Bảy', () => {
       expect(back('bay', { r: true, p: true }, { g: true }, 2).jolts).toBe(0);
     });
     it('không làm gục, và người khác thủ thì không giật', () => {
-      const s = new Sim(false, ['lam', 'bay']); while (s.phase !== 'fight') s.step(I(), I());
+      const s = new Sim(false, ['lam', 'bay']); while (s.phase !== 'fight') s.step(I(), I()); s.f.forEach(f => (f.power = POWER.max));
       s.f[0].x = -0.5; s.f[1].x = 0.5; s.f[0].hp = 2; run(s, 2, {}, { g: true }); run(s, 2, { p: true }, { g: true }); run(s, 60, {}, { g: true });
       expect(s.f[0].hp).toBe(1); expect(s.phase).toBe('fight');
       const l = ready(); tap(l, { p: true }, { g: true }); expect(l.f[0].hp).toBe(MAX_HP);

@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { AI } from '../src/sim/ai';
 import type { CharId } from '../src/sim/chars';
 import { MOVES, type MoveId } from '../src/sim/moves';
-import { ARMBAR, MAX_HP, NO_INPUT, RING, RNC, Sim, type Input } from '../src/sim/sim';
+import { ARMBAR, MAX_HP, NO_INPUT, POWER, RING, RNC, Sim, type Input } from '../src/sim/sim';
 
 const I = (o: Partial<Input> = {}): Input => ({ ...NO_INPUT, ...o });
 const S = { p: true, k: true }, X = { p: true, k: true, g: true };
 function vs(gap = 1.4, foe: CharId = 'lam') {
-  const s = new Sim(false, ['ken', foe]); while (s.phase !== 'fight') s.step(I(), I());
+  const s = new Sim(false, ['ken', foe]); while (s.phase !== 'fight') s.step(I(), I()); s.f.forEach(f => (f.power = POWER.max));
   s.f[0].x = -gap / 2; s.f[1].x = gap / 2; return s;
 }
 const run = (s: Sim, n: number, a: Partial<Input> = {}, b: Partial<Input> = {}) => { for (let i = 0; i < n; i++) s.step(I(a), I(b)); };
@@ -41,7 +41,7 @@ describe('Kenji', () => {
   });
   it('siết cổ là đòn mạnh nhất và mỗi hiệp một lần', () => {
     for (const id of ['armbar', 'throwF', 'flyK'] as const) expect(MOVES[id].damage).toBeLessThan(MOVES.rnc.damage);
-    const s = vs(); run(s, 2, X); run(s, 260); expect(s.f[0].rides).toBe(0);
+    const s = vs(); run(s, 2, X); run(s, 260); expect(s.f[0].power).toBe(0);
     const hp = s.f[1].hp; s.f[0].x = -0.7; s.f[1].x = 0.7; s.f[0].z = s.f[1].z = 0; run(s, 2, X); run(s, 60); expect(s.last?.move === 'rnc' && s.f[1].hp < hp).toBe(false);
   });
 

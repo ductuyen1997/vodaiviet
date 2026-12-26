@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { AI } from '../src/sim/ai';
 import { MOVES, type MoveId } from '../src/sim/moves';
 import { onHands, poseFor } from '../src/render/poses';
-import { HEADSPIN, HORSE, MAX_HP, NO_INPUT, RING, Sim, type Input } from '../src/sim/sim';
+import { HEADSPIN, HORSE, MAX_HP, NO_INPUT, POWER, RING, Sim, type Input } from '../src/sim/sim';
 
 const I = (o: Partial<Input> = {}): Input => ({ ...NO_INPUT, ...o });
 const run = (s: Sim, n: number, a: Partial<Input> = {}, b: Partial<Input> = {}) => { for (let i = 0; i < n; i++) s.step(I(a), I(b)); };
-const vs = (gap = 1.2) => { const s = new Sim(false, ['hip', 'lam']); while (s.phase !== 'fight') s.step(I(), I()); s.f[0].x = -gap / 2; s.f[1].x = gap / 2; return s; };
+const vs = (gap = 1.2) => { const s = new Sim(false, ['hip', 'lam']); while (s.phase !== 'fight') s.step(I(), I()); s.f.forEach(f => (f.power = POWER.max)); s.f[0].x = -gap / 2; s.f[1].x = gap / 2; return s; };
 const S = { p: true, k: true }, X = { p: true, k: true, g: true };
 
 describe('B-boy Tèo', () => {
@@ -41,7 +41,7 @@ describe('B-boy Tèo', () => {
   });
   it('đứng thủ đỡ được cả hai tuyệt chiêu; đá ngựa mỗi hiệp một lần', () => {
     for (const keys of [S, X]) { const s = vs(1.6); run(s, 2, keys, { g: true }); run(s, 70, {}, { g: true }); expect(s.f[1].hp).toBe(MAX_HP); }
-    const s = vs(3.5); run(s, 2, X); run(s, 90); expect(s.f[0].rides).toBe(0); run(s, 2, X); run(s, 4); expect(s.f[0].move === 'horse' && s.f[0].state === 'attack').toBe(false);
+    const s = vs(3.5); run(s, 2, X); run(s, 90); expect(s.f[0].power).toBe(0); run(s, 2, X); run(s, 4); expect(s.f[0].move === 'horse' && s.f[0].state === 'attack').toBe(false);
   });
   it.each(['lam', 'som', 'tu', 'bay', 'kha', 'ken', 'ong', 'dev', 'may'] as const)('đấu cân với %s khi cùng độ khó', foe => {
     let won = 0; const n = 360;

@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { AI } from '../src/sim/ai';
 import { MOVES, type MoveId } from '../src/sim/moves';
-import { BOT, MAX_HP, NO_INPUT, RING, Sim, type Input } from '../src/sim/sim';
+import { BOT, MAX_HP, NO_INPUT, POWER, RING, Sim, type Input } from '../src/sim/sim';
 
 const I = (o: Partial<Input> = {}): Input => ({ ...NO_INPUT, ...o });
 const run = (s: Sim, n: number, a: Partial<Input> = {}, b: Partial<Input> = {}) => { for (let i = 0; i < n; i++) s.step(I(a), I(b)); };
-const vs = (gap = 1.8) => { const s = new Sim(false, ['dev', 'lam']); while (s.phase !== 'fight') s.step(I(), I()); s.f[0].x = -gap / 2; s.f[1].x = gap / 2; return s; };
+const vs = (gap = 1.8) => { const s = new Sim(false, ['dev', 'lam']); while (s.phase !== 'fight') s.step(I(), I()); s.f.forEach(f => (f.power = POWER.max)); s.f[0].x = -gap / 2; s.f[1].x = gap / 2; return s; };
 const X = { p: true, k: true, g: true };
 const call = (s: Sim, foe: (s: Sim) => Partial<Input> = () => ({}), n = 520) => {
   const seen = new Set<string>(), said: string[] = []; let clear = true;
@@ -35,7 +35,7 @@ describe('Anh IT', () => {
     const r = call(vs());
     expect(r.seen).toEqual(['code', 'drop', 'aim', 'fire', 'leave']); expect(r.said.filter((w, i) => w !== r.said[i - 1])).toEqual(['key', 'granted', 'enter', 'lock', 'shot', 'leave']);
     expect(r.shots).toBe(BOT.shots); expect(r.clear).toBe(true); expect(r.s.f[1].hp).toBe(MAX_HP - MOVES.bot.damage);
-    expect(r.s.bot).toBeNull(); expect(r.s.f.every(f => r.s.isNeutral(f))).toBe(true); expect(r.s.f[0].rides).toBe(0);
+    expect(r.s.bot).toBeNull(); expect(r.s.f.every(f => r.s.isNeutral(f))).toBe(true); expect(r.s.f[0].power).toBe(0);
   });
   it('chốt ngắm rồi bước ngang thì né hết đạn, ở gần lẫn ở xa', () => {
     for (const gap of [1.2, 2.5, 5]) expect(call(vs(gap), s => ({ u: s.bot?.phase === 'aim' && s.bot.t >= BOT.lock + 4 })).s.f[1].hp, `cách ${gap} m`).toBe(MAX_HP);

@@ -27,6 +27,8 @@ Game đối kháng 3D 1 chọi 1, lấy cảm hứng từ Virtua Fighter 2. Thre
 - `src/render/poses.ts`: tư thế từng đòn, viết theo vị trí tay chân.
 - `src/render/`: nhân vật, võ đài, camera, hiệu ứng.
 
+Chiêu mạnh nhất (P+K+G) cần đầy thanh năng lượng: ngồi thiền (↓ ↓ rồi giữ) tích nhanh nhất, trúng đòn được nhiều hơn đánh trúng, đấm đá vào không khí được một ít, còn thừa thì giữ sang hiệp sau. Luyện tập thì luôn đầy. Khi tung được chiêu, quanh người võ sĩ có hào quang xanh (`src/render/aura.ts`). Chỉnh mức tích ở `POWER` và `ZEN` trong `src/sim/sim.ts`.
+
 ## Chơi online
 
 Thử trên một máy: `npm run dev`, mở hai cửa sổ trình duyệt cạnh nhau, cả hai chọn "Chơi online". Đừng để hai thẻ trong cùng một cửa sổ, vì thẻ bị che sẽ đứng lại.

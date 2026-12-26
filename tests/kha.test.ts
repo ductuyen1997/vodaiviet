@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { AI } from '../src/sim/ai';
 import { MOVES, type MoveId } from '../src/sim/moves';
-import { CREW, GARLIC, MAX_HP, NO_INPUT, RING, Sim, type Input } from '../src/sim/sim';
+import { CREW, GARLIC, MAX_HP, NO_INPUT, POWER, RING, Sim, type Input } from '../src/sim/sim';
 
 const I = (o: Partial<Input> = {}): Input => ({ ...NO_INPUT, ...o });
 const run = (s: Sim, n: number, a: Partial<Input> = {}, b: Partial<Input> = {}) => { for (let i = 0; i < n; i++) s.step(I(a), I(b)); };
 const vs = (gap: number) => {
-  const s = new Sim(false, ['kha', 'lam']); while (s.phase !== 'fight') s.step(I(), I());
+  const s = new Sim(false, ['kha', 'lam']); while (s.phase !== 'fight') s.step(I(), I()); s.f.forEach(f => (f.power = POWER.max));
   s.f[0].x = -gap / 2; s.f[1].x = gap / 2; return s;
 };
 const X = { p: true, k: true, g: true };
@@ -46,7 +46,7 @@ describe('Khá Bảnh', () => {
       const r = call(vs(1.8));
       expect(r.seen).toEqual(['enter', 'smash', 'aim', 'fly', 'leave']); expect(r.said).toEqual(['enter', 'smash', 'lock', 'throw', 'break']);
       expect(r.onStage).toBe(true); expect(r.s.f[1].hp).toBe(MAX_HP - MOVES.fan.damage);
-      expect(r.s.crew).toBeNull(); expect(r.s.f.every(f => r.s.isNeutral(f))).toBe(true); expect(r.s.f[0].rides).toBe(0);
+      expect(r.s.crew).toBeNull(); expect(r.s.f.every(f => r.s.isNeutral(f))).toBe(true); expect(r.s.f[0].power).toBe(0);
     });
     it('là đòn mạnh nhất của Khá; thủ không đỡ được', () => {
       for (const id of ['garlic', 'fanSlap', 'flyK', 'throwF'] as const) expect(MOVES[id].damage).toBeLessThan(MOVES.fan.damage);

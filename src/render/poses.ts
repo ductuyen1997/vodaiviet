@@ -4,7 +4,7 @@
  */
 import { CHARS } from '../sim/chars';
 import { MOVES, total, type MoveId } from '../sim/moves';
-import { HEADSPIN, HORSE, LASH, SWOOP, ARMBAR, BOT, MOB, RNC, SCISSOR, SCISSOR_ARM, CLIMB, CLINCH, CREW, GARLIC, hasPole, SPEAR, SQUAD, CHOKE, THROW, ZAP, type Fighter } from '../sim/sim';
+import { CART, HEADSPIN, HORSE, LASH, SWOOP, ARMBAR, BOT, MOB, RNC, SCISSOR, SCISSOR_ARM, CLIMB, CLINCH, CREW, GARLIC, hasPole, SPEAR, SQUAD, CHOKE, THROW, ZAP, ZEN, type Fighter } from '../sim/sim';
 
 export type V3 = [number, number, number];
 export interface Pose {
@@ -41,6 +41,16 @@ const CROUCH = P({
 const ARMED: Partial<Pose> = { hip: [0, -40, 0], chest: [10, -48, 0], rh: [-0.2, 1.0, -0.02], re: [-1, -0.6, -0.4], wd: [0.16, 0.2, 1], wg: [1, 0.5, 0] };
 const TS = P(ARMED);
 const TCROUCH = P({ ...ARMED, rh: [-0.2, 0.62, 0], chest: [22, -44, 0] }, CROUCH);
+/** ngồi thiền: khoanh chân, hai tay đặt trên gối; người nhấc nhẹ khỏi sàn theo nhịp thở */
+const ZAZEN = P({
+  pel: [0, 0.2, -0.04], hip: [0, 0, 0], chest: [2, 0, 0], head: [6, 0, 0], lh: [0.3, 0.4, 0.26], rh: [-0.3, 0.4, 0.26], le: [1, -0.4, -0.3], re: [-1, -0.4, -0.3],
+  lf: [-0.13, 0.13, 0.27], rf: [0.13, 0.1, 0.33], lk: [1, 0.05, 0.55], rk: [-1, 0.05, 0.55], wd: [-0.12, 1, 0], wg: [0, 0.45, 0],
+});
+/** low là thế ngồi lúc bắt đầu và lúc đứng dậy, sit là thế thiền */
+function meditating(f: Fighter, clock: number, low: Pose, sit: Pose, float = 0.09): Pose {
+  const u = ease(Math.min(1, Math.max(0, f.t - ZEN.tap + 1) / 11)) * (1 - ease(Math.min(1, f.stun / ZEN.up))), b = Math.sin(clock * 0.07);
+  return mix(low, { ...sit, chest: [sit.chest[0] + b * 1.6, sit.chest[1], sit.chest[2]], body: [sit.body[0], sit.body[1], sit.body[2] + float * (0.8 + b * 0.3)] }, u);
+}
 /** vác cán trên vai, tay kia đút túi */
 const SWAGGER = P({
   pel: [0.03, 0.92, 0], hip: [0, 8, 3], chest: [-5, 6, -3], head: [-6, 8, 6], lf: [0.17, 0.08, 0.06], rf: [-0.13, 0.08, -0.04],
@@ -362,7 +372,7 @@ export function fanning(clock: number): Pose {
   }, CO);
 }
 /** đang nằm trên võng, chưa bị hất ra ngoài */
-export const onCot = (f: Fighter) => !!CHARS[f.char].cot && !['air', 'down', 'thrown', 'ringout', 'getup'].includes(f.state);
+export const onCot = (f: Fighter) => !!CHARS[f.char].cot && !f.afoot && !['air', 'down', 'thrown', 'ringout', 'getup'].includes(f.state);
 /** đang rảnh tay nên lấy quạt ra */
 export const hasFan = (f: Fighter) => onCot(f) && ((f.state === 'idle' && f.t > 34) || (f.state === 'cast' && f.t > 20) || f.state === 'win' || (f.state === 'throwing' && f.move === 'mob' && f.t > 8));
 /** các đòn bằng gậy và bằng võng */
@@ -378,6 +388,7 @@ const CANES = {
   swingK: { wind: P({ body: [15, 0, 0], hip: [-30, 0, 0], chest: [-30, 0, 0], lf: [0.12, 0.98, 0.12], rf: [-0.12, 0.98, 0.1] }, CO), hit: P({ body: [-13, 0, 0], hip: [-44, 0, 0], chest: [-50, 0, 0], head: [34, 0, 0], lf: [0.1, 0.98, 0.64], rf: [-0.1, 0.96, 0.62], rh: [-0.42, 1.0, -0.2], wd: [-0.4, 0.4, 0.8] }, CO) },
   hopK: { wind: P({ body: [12, 0, -0.08], hip: [-20, 0, 0], chest: [-10, 0, 0], lf: [0.12, 0.98, 0.1], rf: [-0.12, 0.98, 0.08] }, CO), hit: P({ body: [-6, 0, 0.04], hip: [-44, 0, 0], chest: [-50, 0, 0], head: [32, 0, 0], lf: [0.09, 0.92, 0.66], rf: [-0.09, 0.9, 0.66], rh: [-0.4, 1.3, -0.3], wd: [-0.3, 1, 0.2], lh: [0.42, 1.2, -0.2] }, CO) },
   ramK: { wind: P({ body: [9, 0, 0], hip: [-10, 0, 0], chest: [10, -20, 0], rh: [-0.42, 1.0, -0.2], re: [-1, 0.2, -0.4], wd: [-0.1, -0.85, -0.55] }, CO), hit: P({ body: [-10, 0, 0], hip: [-36, 0, 0], chest: [-38, 0, 0], head: [30, 0, 0], lf: [0.12, 0.9, 0.6], rf: [-0.12, 0.88, 0.58], rh: [-0.4, 1.12, -0.22], wd: [-0.2, 0.9, 0.4] }, CO) },
+  cotK: { wind: CO, hit: CO },
   spinB: { wind: P({ body: [0, 110, 0], chest: [0, -40, 0], rh: [-0.5, 1.12, 0], wd: [-1, 0.05, 0.3] }, SITUP), hit: P({ body: [0, 360, 0], chest: [14, 14, 0], rh: [-0.12, 1.16, 0.38], wd: [0.08, 0, 1] }, SITUP), follow: P({ body: [0, 392, 0], chest: [10, 34, 0], rh: [0.16, 1.16, 0.34], wd: [0.8, 0, 0.8] }, SITUP) },
   lash: { wind: P({ body: [10, 0, 0], hip: [-10, 0, 0], chest: [0, 34, 0], rh: [-0.42, 1.12, -0.12], re: [-1, 0.2, -0.4], wd: [-0.2, 0.7, 0.4], lh: [0.34, 1.2, 0.02] }, CO), hit: P({ body: [-7, 0, 0], hip: [4, 0, 0], chest: [28, -16, 0], head: [-14, 0, 0], lh: [0.16, 1.36, 0.62], le: [1, -0.4, 0], rh: [-0.36, 1.3, 0.2], wd: [0.2, 0.05, 1] }, SITUP) },
   mob: { wind: CO, hit: CO },
@@ -424,6 +435,22 @@ function lashed(t: number): Pose {
     lf: [0.15, 0.08 + (s > 0 ? j * 0.16 : 0), 0.12], rf: [-0.15, 0.08 + (s < 0 ? j * 0.16 : 0), -0.1], wd: [-0.4, 1, 0.1],
   });
 }
+/** chống gậy đứng dậy, vòng ra sau võng, co chân đạp một phát, chờ võng lăn về rồi nhảy lên nằm lại */
+const CSTAND = P({ pel: [0, 0.86, 0], hip: [0, -14, 0], chest: [10, -18, 0], head: [0, 12, 0], rh: [-0.34, 1.04, 0.16], re: [-1, -0.4, -0.3], wd: [-0.06, 1, 0.08], lh: [0.24, 1.0, 0.1], le: [1, -0.4, -0.4], lf: [0.13, 0.08, 0.14], rf: [-0.14, 0.08, -0.14] });
+function kicking(t: number): Pose {
+  const T = total(MOVES.cotK), k = MOVES.cotK.startup;
+  return keys(t, [
+    [0, CO], [6, P({ hip: [-6, 0, 0], chest: [20, 0, 0], lh: [0.36, 0.96, 0.06], lf: [0.3, 0.3, 0.2], rf: [0.05, 0.6, 0.3] }, CO)],
+    [13, P({ flip: [0, 0.52, 0], pel: [0, 0.8, 0], chest: [24, 10, 0], lf: [0.16, 0.08, 0.1], rf: [-0.1, 0.2, 0.1] }, CSTAND)], [k - 9, P({ flip: [0, 0.3, 0], lf: [0.16, 0.08, 0.2] }, CSTAND)],
+    [k - 5, P({ pel: [0, 0.88, -0.04], hip: [-8, 0, 0], chest: [-6, -14, 0], rf: [-0.1, 0.72, 0.16], rk: [-0.1, 1, 0.5], lf: [0.1, 0.08, -0.02], rh: [-0.48, 1.12, 0.02] }, CSTAND)],
+    [k, P({ body: [-14, 0, 0], pel: [0, 0.9, 0], hip: [-14, 0, 0], chest: [-12, 6, 0], head: [16, 0, 0], rf: [-0.05, 0.86, 0.72], rk: [-0.1, 1, 0.3], lf: [0.1, 0.12, -0.12], rh: [-0.5, 1.24, -0.06], wd: [-0.4, 0.8, 0.3], lh: [0.46, 1.26, 0.06] }, CSTAND), snap],
+    [k + 6, P({ body: [-10, 0, 0], pel: [0, 0.9, 0], hip: [-12, 0, 0], chest: [-8, 4, 0], rf: [-0.06, 0.8, 0.66], rk: [-0.1, 1, 0.3], lf: [0.1, 0.1, -0.08], rh: [-0.5, 1.2, 0], lh: [0.44, 1.2, 0.08] }, CSTAND)],
+    [k + 18, P({ lh: [0.3, 1.0, 0.02], chest: [4, -8, 0] }, CSTAND)], // tay chống hông nhìn theo
+    [T - 24, P({ pel: [0, 0.72, 0], chest: [22, -8, 0], lf: [0.14, 0.08, 0.1], rf: [-0.14, 0.08, -0.08] }, CSTAND)],
+    [T - 14, P({ pel: [0, 1.12, 0], hip: [-20, 0, 0], chest: [0, 0, 0], lf: [0.13, 0.86, 0.34], rf: [-0.13, 0.9, 0.3], lk: [0.5, 1, 0.2], rk: [-0.5, 1, 0.2], rh: [-0.4, 1.4, 0.1] }, CSTAND)],
+    [T - 5, P({ pel: [0, 0.68, -0.18] }, CO)], [T, CO],
+  ]);
+}
 const CREACH = { wind: P({ chest: [-6, -20, 0], rh: [-0.34, 1.3, -0.1], wd: [-0.3, 0.8, 0.7] }, CO), hit: P({ chest: [24, 10, 0], rh: [-0.14, 1.34, 0.3], wd: [0.22, 0.12, 1], lh: [0.18, 1.3, 0.4] }, SITUP) };
 const CLIFT = P({ hip: [-14, 0, 0], chest: [-16, 0, 0], rh: [-0.12, 1.66, 0.06], re: [-1, 0.2, 0], wd: [0.12, 0.85, 0.6], lh: [0.2, 1.45, 0.2] }, CO);
 const CTOSS = P({ hip: [-40, 0, 0], chest: [-56, 0, 0], head: [-10, 0, 0], rh: [-0.18, 1.5, -0.56], re: [-1, 0.4, 0], wd: [0.05, 0.35, -1], lh: [0.24, 1.44, -0.5] }, CO);
@@ -437,6 +464,7 @@ function cotPose(f: Fighter, clock: number): Pose {
       const d = f.state === 'walkF' ? 1 : -1, u = ((t * 0.045) % 1), push = Math.min(1, u / 0.62), back = Math.max(0, (u - 0.62) / 0.38), z = (push - back) * 2 - 1;
       return P({ body: [d * Math.sin(u * Math.PI * 2) * 2.2, 0, 0], hip: [-16, 0, 0], chest: [-6 + d * z * 7, -16, -4], rh: [-0.44, 1.0 + (back ? Math.sin(back * Math.PI) * 0.14 : 0), -0.02 - d * z * 0.13], re: [-1, 0.2, -0.3], wd: [-0.12, -1, -d * (0.12 + (z + 1) * 0.24)] }, CO);
     }
+    case 'zen': return meditating(f, clock, CLOW, P({ hip: [0, 0, 0], chest: [4, 0, 0], head: [4, 0, 0], pel: [0, 0.78, -0.12], lf: [-0.13, 0.8, 0.2], rf: [0.13, 0.77, 0.26], lk: [1, 0.2, 0.5], rk: [-1, 0.2, 0.5], lh: [0.3, 1.02, 0.18], rh: [-0.3, 1.02, 0.18], le: [1, -0.4, -0.3], wd: [-0.1, 1, 0.05] }, CO), 0);
     case 'crouch': return P({ chest: [-62 + Math.sin(clock * 0.085) * 1.2, -6, 0] }, CLOW);
     case 'guard': return f.low ? CBLOCKL : CBLOCK;
     case 'block': { const g = f.low ? CBLOCKL : CBLOCK, k = Math.max(0, 1 - t / 10); return { ...g, body: [-7 * k, 0, 0], chest: [g.chest[0] - 10 * k, 0, 0] }; }
@@ -531,6 +559,7 @@ function ropePose(f: Fighter, clock: number): Pose {
   switch (f.state) {
     case 'idle': return t < 150 ? idle : mix(idle, { ...RFLIP, body: [-180 + sway * 8, 0, 0.42] }, ease((t - 150) / 34)); // rảnh lâu thì lộn ngược khoe tài
     case 'walkF': case 'walkB': { const d = f.state === 'walkF' ? 1 : -1, b = Math.sin(t * 0.2); return P({ body: [d * (12 + b * 7), 0, 0], lf: [0.07, 0.48, 0.02 - d * 0.12 + b * 0.14], rf: [-0.07, 0.56, -0.08 - d * 0.14 - b * 0.14] }, RP); }
+    case 'zen': return meditating(f, clock, RLOW, P({ pel: [0, 0.86, -0.08], hip: [0, 0, 0], chest: [0, 0, 0], head: [6, 0, 0], lh: [0.3, 1.02, 0.24], le: [1, -0.4, -0.3], rh: [-0.04, 1.86, 0.1], lf: [-0.13, 0.76, 0.22], rf: [0.13, 0.72, 0.28], lk: [1, 0.05, 0.55], rk: [-1, 0.05, 0.55] }, RP));
     case 'crouch': return RLOW;
     case 'guard': return f.low ? RBLOCKL : RBLOCK;
     case 'block': { const g = f.low ? RBLOCKL : RBLOCK, k = Math.max(0, 1 - t / 10); return { ...g, body: [16 * k, 0, 0] }; }
@@ -666,6 +695,7 @@ function hipRaw(f: Fighter, clock: number): Pose {
       const d = f.state === 'walkF' ? 1 : -1, w = t * 0.3 * d, s = Math.sin(w), c = Math.cos(w);
       return H({ lh: [0.2, 1.87 - Math.max(0, c) * 0.1, 0.02 + s * 0.12], rh: [-0.2, 1.87 - Math.max(0, -c) * 0.1, 0.02 - s * 0.12], chest: [0, s * 8, c * 4], lf: [0.12, 0.1, 0.12 - s * 0.2], rf: [-0.12, 0.12, 0.02 + s * 0.2] }, d * 7);
     }
+    case 'zen': return meditating(f, clock, H(HLO), H({ lf: [-0.13, 0.78, 0.24], rf: [0.13, 0.74, 0.3], lk: [1, 0.05, 0.55], rk: [-1, 0.05, 0.55] }), 0);
     case 'crouch': return H(HLO);
     case 'guard': return f.low ? HGUARDL : HGUARD;
     case 'block': { const g = f.low ? HGUARDL : HGUARD; return { ...g, body: [180 - 12 * Math.max(0, 1 - t / 10), 180, 0] }; }
@@ -1110,11 +1140,12 @@ function walkPose(f: Fighter, phase: number): Pose {
 
 /** tư thế mong muốn của võ sĩ ở khung hình hiện tại */
 export function poseFor(f: Fighter, clock: number, foe: Fighter): Pose {
+  if (f.state === 'attack' && f.move === 'cotK') return kicking(f.t);
   if (onCot(f)) return cotPose(f, clock);
   if (onHands(f)) return hipPose(f, clock, foe);
   if (CHARS[f.char].hand && f.state === 'getup') return keys(f.t, [[0, LIE], [12, CROUCH], [27, plant(HB)]]);
   if (CHARS[f.char].rope && !['air', 'down', 'thrown', 'ringout'].includes(f.state)) return ropePose(f, clock);
-  if (CHARS[f.char].cot && f.state === 'getup') return keys(f.t, [[0, LIE], [10, CROUCH], [17, P({ pel: [0, 0.98, -0.1], chest: [10, 0, 0], lf: [0.16, 0.5, 0.2], rf: [-0.16, 0.4, 0.1] })], [27, CO]]);
+  if (CHARS[f.char].cot && !f.afoot && f.state === 'getup') return keys(f.t, [[0, LIE], [10, CROUCH], [17, P({ pel: [0, 0.98, -0.1], chest: [10, 0, 0], lf: [0.16, 0.5, 0.2], rf: [-0.16, 0.4, 0.1] })], [27, CO]]);
   const p = basePose(f, clock, foe);
   if (CHARS[f.char].muay && ['idle', 'walkF', 'walkB', 'dash', 'backdash', 'step'].includes(f.state)) {
     const b = Math.sin(clock * 0.16), idle = f.state === 'idle';
@@ -1126,8 +1157,8 @@ export function poseFor(f: Fighter, clock: number, foe: Fighter): Pose {
     const b = Math.sin(clock * 0.06) * 0.03; // hai tay đảo chậm như vờn khí
     return { ...p, chest: [p.chest[0] - 6, HS.chest[1], p.chest[2]], lh: [HS.lh[0], HS.lh[1] + b, HS.lh[2] + p.pel[2]], rh: [HS.rh[0], HS.rh[1] - b, HS.rh[2] + p.pel[2]] };
   }
-  if (CHARS[f.char].typist && !['attack', 'hit', 'air', 'getup', 'throwing', 'thrown', 'ringout', 'win', 'call', 'cast'].includes(f.state)) return wield(p, f.state, f.low);
-  return hasPole(f) && !['pickup', 'attack', 'hit', 'air', 'getup', 'throwing', 'thrown', 'ringout', 'win', 'call', 'mount', 'ride', 'dismount'].includes(f.state) ? arm(p, f.state, f.low) : p;
+  if (CHARS[f.char].typist && !['zen', 'attack', 'hit', 'air', 'getup', 'throwing', 'thrown', 'ringout', 'win', 'call', 'cast'].includes(f.state)) return wield(p, f.state, f.low);
+  return hasPole(f) && !['zen', 'pickup', 'attack', 'hit', 'air', 'getup', 'throwing', 'thrown', 'ringout', 'win', 'call', 'mount', 'ride', 'dismount'].includes(f.state) ? arm(p, f.state, f.low) : p;
 }
 export const saluteOf = (f: Fighter) => (CHARS[f.char].dance ? { ...STAND, rh: [-0.3, 0.98, 0.05], re: [-1, 0, -0.6], chest: [-5, 0, -3], head: [-8, 0, 5] } as Pose : CHARS[f.char].typist ? NERD : CHARS[f.char].rope ? RSHOW : CHARS[f.char].hand ? plant(HFREEZE) : CHARS[f.char].pole ? SWAGGER : CHARS[f.char].palm ? ORB : CHARS[f.char].muay ? WAI : SALUTE);
 
@@ -1142,6 +1173,7 @@ function basePose(f: Fighter, clock: number, foe: Fighter): Pose {
       });
     }
     case 'walkF': case 'walkB': return walkPose(f, t);
+    case 'zen': return meditating(f, clock, CROUCH, ZAZEN);
     case 'crouch': return CROUCH;
     case 'guard': {
       if (!CHARS[f.char].muay || f.low) return f.low ? CGUARD : GUARD;
@@ -1220,6 +1252,11 @@ function basePose(f: Fighter, clock: number, foe: Fighter): Pose {
       return keys(foe.t, [[0, HELD], [THROW.escape, HELD], [mid, fly], [THROW.slam, land, snap]]);
     }
     case 'pickup': {
+      if (CHARS[f.char].cot) { // bước tới, vịn khung rồi nhảy phóc lên võng
+        const T = CART.mount;
+        return keys(t, [[0, STANCE], [6, P({ pel: [0, 0.8, 0.03], chest: [20, -10, 0], lh: [0.3, 1, 0.3], lf: [0.14, 0.14, 0.2], rf: [-0.14, 0.08, -0.16] })], [13, P({ pel: [0, 0.7, 0], chest: [24, 0, 0], lh: [0.36, 0.95, 0.2], rh: [-0.36, 0.95, 0.2] })],
+          [21, P({ pel: [0, 1.1, 0], hip: [-20, 0, 0], lf: [0.13, 0.86, 0.34], rf: [-0.13, 0.9, 0.3], lk: [0.5, 1, 0.2], rk: [-0.5, 1, 0.2], lh: [0.42, 1.2, 0.1], rh: [-0.42, 1.2, 0.1] })], [T - 3, P({ pel: [0, 0.68, -0.18] }, CO)], [T, CO]]);
+      }
       const reach = P({ pel: [0, 0.46, 0.04], hip: [16, -10, 0], chest: [56, 12, 0], head: [-14, 0, 0], rh: [-0.06, 0.14, 0.5], re: [-1, 0.3, -0.2], lh: [0.26, 0.7, 0.24], lf: [0.17, 0.08, 0.3], rf: [-0.19, 0.12, -0.24], wd: [0.9, 0.06, 0.4], wg: [0, 0.45, 0] });
       return keys(t, [[0, CROUCH], [SPEAR.grab - 3, reach], [SPEAR.grab + 1, reach], [SPEAR.pickup, f.armed ? TS : STANCE]]);
     }

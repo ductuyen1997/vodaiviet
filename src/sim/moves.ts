@@ -5,7 +5,7 @@
  */
 export type Height = 'high' | 'mid' | 'low';
 export type Effect = 'stun' | 'knockdown' | 'launch';
-export type Button = 'P' | 'K' | 'T' | 'S' | 'X'; // X = P+K+G (gọi xe), T = P+G (vật), S = P+K (tuyệt chiêu)
+export type Button = 'P' | 'K' | 'T' | 'S' | 'X' | 'KG'; // X = P+K+G (gọi xe), KG = K+G (chỉ ai có đòn riêng), T = P+G (vật), S = P+K (tuyệt chiêu)
 
 export interface Move {
   name: string;
@@ -53,6 +53,8 @@ export interface Move {
   lash?: boolean;
   /** phóng binh khí đi: trúng hay không do cây dao đang bay quyết định */
   hurl?: boolean;
+  /** đạp chiếc võng lăn đi: trúng hay không do chiếc võng quyết định */
+  cart?: boolean;
   /** đánh từ xa, không chạm vào người đối thủ */
   ranged?: boolean;
   throwDir?: 'front' | 'back';
@@ -73,7 +75,7 @@ export type MoveId =
   // đòn khóa của Kenji
   | 'armbar' | 'rnc'
   // gậy tre và chiếc võng của Thầy Ông Nội
-  | 'cane1' | 'cane2' | 'cane3' | 'caneT' | 'caneL' | 'caneU' | 'caneS' | 'caneG' | 'swingK' | 'hopK' | 'ramK' | 'spinB' | 'lash' | 'mob'
+  | 'cane1' | 'cane2' | 'cane3' | 'caneT' | 'caneL' | 'caneU' | 'caneS' | 'caneG' | 'swingK' | 'hopK' | 'ramK' | 'cotK' | 'spinB' | 'lash' | 'mob'
   // bàn phím và robot của Anh IT
   | 'key1' | 'key2' | 'key3' | 'keyT' | 'keyL' | 'keyU' | 'keyB' | 'keyG' | 'keyS' | 'bot'
   // đòn chân trên dây của Cô Mây
@@ -307,6 +309,10 @@ export const MOVES: Record<MoveId, Move> = {
   ramK: {
     name: 'Lăn võng húc', cmd: '→ K', height: 'mid', startup: 20, active: 4, recovery: 24, damage: 22,
     reach: 1.2, width: 0.5, onHit: 0, onGuard: -11, effect: 'knockdown', advance: 0.85, push: 0.058,
+  },
+  cotK: { // startup là lúc chân chạm võng; phần sau là chờ võng lăn đi rồi lăn về (xem CART). reach chỉ để máy biết đòn này tới xa
+    name: 'Đứng dậy đạp võng', cmd: 'K+G', height: 'mid', startup: 30, active: 1, recovery: 63, damage: 30,
+    reach: 5, width: 0.5, onHit: 0, onGuard: -16, effect: 'knockdown', advance: 0, push: 0.05, ranged: true, cart: true,
   },
   spinB: {
     name: 'Xoay võng quật gậy', cmd: '← K', height: 'mid', startup: 24, active: 4, recovery: 26, damage: 25,

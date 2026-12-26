@@ -5,7 +5,7 @@ export type CharId = 'lam' | 'som' | 'tu' | 'bay' | 'kha' | 'ken' | 'ong' | 'dev
 /** u ↑, d ↓, f →, b ←; S = P+K, G = P khi địch nằm; X = P+K+G, không phải ai cũng có */
 type Cmd = 'P' | 'dP' | 'fP' | 'dfP' | 'K' | 'uK' | 'dK' | 'fK' | 'bK' | 'S' | 'T' | 'bT' | 'G';
 /** bfP = ←, → rồi P */
-export type MoveSet = Record<Cmd, MoveId> & { X?: MoveId; bfP?: MoveId };
+export type MoveSet = Record<Cmd, MoveId> & { X?: MoveId; bfP?: MoveId; /** K+G */ KG?: MoveId };
 
 const VOVINAM: MoveSet = {
   P: 'jab', dP: 'lowP', fP: 'elbow', dfP: 'upper', K: 'highK', uK: 'flyK', dK: 'sweep', fK: 'sideK', bK: 'spinK',
@@ -16,7 +16,7 @@ export interface Character {
   id: CharId; name: string; style: string; about: string; set: MoveSet;
   /** cầm binh khí dài */
   pole?: boolean;
-  /** bộ đòn lúc tay không, sau khi đã phóng binh khí đi */
+  /** bộ đòn lúc tay không: đã phóng binh khí đi, hoặc đạp võng hụt phải đứng dưới đất */
   bare?: MoveSet;
   /** đánh bằng lòng bàn tay */
   palm?: boolean;
@@ -60,8 +60,9 @@ export const CHARS: Record<CharId, Character> = {
     set: { ...VOVINAM, K: 'stomp', dK: 'lowK', S: 'armbar', X: 'rnc' },
   },
   ong: {
-    id: 'ong', name: 'Thầy Ông Nội', style: 'Gậy tre nằm võng', about: 'Nằm võng suốt trận, lăn tới lăn lui, vung gậy dài. Xoay lưng đối thủ lại mà quất. Gọi chú tiểu lên đánh túi bụi.', cot: true, stats: { speed: 2, power: 4, reach: 4 },
-    set: { P: 'cane1', dP: 'caneL', fP: 'caneT', dfP: 'caneU', K: 'swingK', uK: 'hopK', dK: 'caneS', fK: 'ramK', bK: 'spinB', S: 'lash', T: 'throwF', bT: 'throwB', G: 'caneG', X: 'mob' },
+    id: 'ong', name: 'Thầy Ông Nội', style: 'Gậy tre nằm võng', about: 'Nằm võng suốt trận, lăn tới lăn lui, vung gậy dài. Đứng dậy đạp cả võng vào đối thủ, hụt thì phải đi lấy lại võng. Xoay lưng đối thủ lại mà quất. Gọi chú tiểu lên đánh túi bụi.', cot: true, stats: { speed: 2, power: 4, reach: 4 },
+    set: { P: 'cane1', dP: 'caneL', fP: 'caneT', dfP: 'caneU', K: 'swingK', uK: 'hopK', dK: 'caneS', fK: 'ramK', bK: 'spinB', KG: 'cotK', S: 'lash', T: 'throwF', bT: 'throwB', G: 'caneG', X: 'mob' },
+    bare: { ...VOVINAM, K: 'stomp', S: 'spinK' },
   },
   dev: {
     id: 'dev', name: 'Anh IT', style: 'Gõ phím bình thiên hạ', about: 'Vác bàn phím cơ phang tới tấp. Gõ đúng mật mã là robot từ trên trời đáp xuống, cầm súng xả đạn.', typist: true, stats: { speed: 3, power: 4, reach: 3 },

@@ -1,6 +1,6 @@
 /** Dựng cảnh, camera bám hai võ sĩ, tia lửa và bụi. Chỉ đọc trạng thái trận đấu, không sửa. */
 import * as THREE from 'three';
-import { HORSE, LASH, SWOOP, ARMBAR, BOT, MOB, CHOKE, CLIMB, CLINCH, CREW, GARLIC, RNC, SCISSOR, SPEAR, SQUAD, ZAP, type Sim } from '../sim/sim';
+import { HORSE, LASH, SWOOP, ARMBAR, BOT, MOB, CHOKE, CLIMB, CLINCH, CREW, GARLIC, RNC, SCISSOR, SPEAR, SQUAD, ZAP, ZEN, type Sim } from '../sim/sim';
 import { CHARS, type CharId } from '../sim/chars';
 import { Rig, type Look } from './rig';
 import { PLACES, type PlaceId } from './places';
@@ -8,6 +8,7 @@ import type { Stage } from './stage';
 import { MOVES, type MoveId } from '../sim/moves';
 import { Post } from './post';
 import { BikeModel } from './bike';
+import { Aura, GOLD } from './aura';
 import { Bolts } from './bolts';
 import { Belt } from './belt';
 import { brawler, disciple, henchman } from './poses';
@@ -76,7 +77,7 @@ const LIMB: Record<MoveId, 'lh' | 'rh' | 'lf' | 'rf' | 'wp'> = {
   sweep: 'rf', flyK: 'lf', groundP: 'rh', throwF: 'rh', throwB: 'rh', scissor: 'lf', shinK: 'lf',
   thrust: 'wp', slash: 'wp', chop: 'wp', lunge: 'wp', poke: 'wp', poleUp: 'wp', poleSpin: 'wp', poleSweep: 'wp', rush: 'wp', hurl: 'rh', ride: 'wp', stomp: 'rf',
   palm: 'lh', palm2: 'rh', twinPalm: 'rh', qi: 'rh', zap: 'rh', choke: 'rh', roundK: 'rf', lowK: 'rf', teep: 'lf', backElbow: 'rh', clinch: 'rh', climb: 'rh', fanSlap: 'rh', garlic: 'rh', fan: 'rh', armbar: 'rh', rnc: 'rh',
-  cane1: 'wp', cane2: 'wp', cane3: 'wp', caneT: 'wp', caneL: 'wp', caneU: 'wp', caneS: 'wp', caneG: 'wp', spinB: 'wp', lash: 'wp', mob: 'wp', swingK: 'lf', hopK: 'lf', ramK: 'lf',
+  cane1: 'wp', cane2: 'wp', cane3: 'wp', caneT: 'wp', caneL: 'wp', caneU: 'wp', caneS: 'wp', caneG: 'wp', spinB: 'wp', lash: 'wp', mob: 'wp', swingK: 'lf', hopK: 'lf', ramK: 'lf', cotK: 'rf',
   key1: 'wp', key2: 'wp', key3: 'wp', keyT: 'wp', keyL: 'wp', keyU: 'wp', keyB: 'wp', keyG: 'wp', keyS: 'wp', bot: 'wp',
   toe1: 'rf', toe2: 'lf', toe3: 'lf', toeT: 'lf', toeL: 'rf', toeU: 'rf', toeK: 'rf', toeJ: 'rf', toeS: 'rf', toeF: 'rf', toeB: 'rf', toeG: 'lf', toeX: 'lf', swoop: 'lf',
   hip1: 'rf', hip2: 'lf', hip3: 'lf', hipT: 'rf', hipL: 'rf', hipU: 'rf', hipK: 'rf', hipJ: 'rf', hipS: 'rf', hipF: 'lf', hipB: 'rf', hipG: 'lf', headS: 'lf', horse: 'rf',
@@ -113,13 +114,15 @@ class Trail {
 
 interface Bit { mesh: THREE.Mesh; vx: number; vy: number; vz: number; life: number; max: number; size: number; grav: number }
 
+/** góc nhìn (độ) và quãng lùi xa nhất của camera (mét) */
+const LENS = 38, FAR = 14;
 const UP = new THREE.Vector3(0, 1, 0);
 /** cuống tỏi quay ra ngoài miệng */
 const LAY = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));
 export class View {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
-  private cam = new THREE.PerspectiveCamera(38, 1, 0.1, 260);
+  private cam = new THREE.PerspectiveCamera(LENS, 1, 0.1, 260);
   private stage!: Stage;
   private places = new Map<PlaceId, Stage>();
   place!: PlaceId;
@@ -178,7 +181,7 @@ export class View {
       const hot = i < 6, s = new THREE.Sprite(new THREE.SpriteMaterial({ map: hot ? flash : smoke, transparent: true, depthWrite: false, blending: hot ? THREE.AdditiveBlending : THREE.NormalBlending }));
       s.visible = false; this.scene.add(s); this.sprites.push({ s, hot, life: 0, max: 1, size: 1, vx: 0, vz: 0, vy: 0 });
     }
-    this.scene.add(this.bolts.mesh, this.glow, this.belts[0].mesh, this.belts[1].mesh, ...this.stuck, ...this.halos, this.dive); this.dive.visible = false;
+    this.scene.add(this.bolts.mesh, this.glow, this.belts[0].mesh, this.belts[1].mesh, ...this.stuck, ...this.halos, this.dive, ...[...this.auras, ...this.calm].map(u => u.group)); this.dive.visible = false;
     for (const h of this.halos) h.visible = false;
     for (const g of this.stuck) { g.visible = false; g.scale.setScalar(0.68); }
     this.trails.forEach(t => this.scene.add(t.mesh));
@@ -331,6 +334,8 @@ export class View {
         if (e.what === 'throw') { this.pulse(e.x, e.y, e.z, 0xf2c12e); this.stage.cheer(1.2); }
         else if (e.what === 'pick') this.pulse(e.x, 0.6, e.z, 0xf2c12e);
         else { this.burst(e.what === 'stick' ? 16 : 8, e.x, 0.08, e.z, 0xffc070, 2.6, 0.022, 6, 0.8); this.sprite(false, e.x, 0.14, e.z, 0.6, 0.6, 0xd9b78e); if (e.what === 'stick') this.shake = Math.max(this.shake, 0.04); }
+      } else if (e.type === 'cart') {
+        if (e.what === 'sit') this.pulse(e.x, 0.6, e.z, 0xf2c12e); else this.sprite(false, e.x, 0.14, e.z, 0.6, 0.6, 0xd9b78e);
       } else if (e.type === 'garlic') {
         const fx = Math.sin(sim.f[e.who].face), fz = Math.cos(sim.f[e.who].face);
         if (e.what === 'jam') { this.flash[1 - e.who] = 0.7; this.burst(9, e.x, e.y, e.z, 0xf6efdf, 2.4, 0.022, 7); this.shake = Math.max(this.shake, 0.04); this.stage.cheer(0.9); }
@@ -400,6 +405,8 @@ export class View {
       r.update(sim.f[i], sim.frame, sim.f[1 - i], salute, sim.hitstop > 0 ? 0 : dt * 60 * speed, this.rigs[1 - i]);
     }
 
+    this.auras.forEach((u, i) => u.update(shot === 'fight' && sim.canSuper(i as 0 | 1), sim.f[i].x, sim.f[i].z, time, dt));
+    this.calm.forEach((u, i) => { const f = sim.f[i]; u.update(shot === 'fight' && f.state === 'zen' && f.t >= ZEN.start && !f.stun && !sim.canSuper(i as 0 | 1), f.x, f.z, time * 1.5, dt); });
     const bk = sim.bike;
     if (this.bike) {
       this.bike.visible = !!bk;
@@ -410,7 +417,10 @@ export class View {
       }
     }
     this.squad(sim, sim.hitstop > 0 ? 0 : dt * 60 * speed);
-    for (const r of this.rigs) if (r.cot) r.cot.view = sim.view;
+    this.rigs.forEach((r, i) => { if (!r.cot) return; r.cot.view = sim.view; const q = sim.carts[i]; r.cot.parked = !!q;
+      const cx = this.cam.position.x, cz = this.cam.position.z;
+      r.cot.fade(q?.phase === 'rest' && sim.f.some(f => { const dx = f.x - cx, dz = f.z - cz, n = Math.hypot(dx, dz) || 1, u = ((q.x - cx) * dx + (q.z - cz) * dz) / n; return u < n - 0.35 && Math.abs((q.x - cx) * dz - (q.z - cz) * dx) / n < 1.15; }), dt);
+      if (q) r.cot.roll(q.x, q.z, q.h, sim.frame); });
     this.mob(sim, sim.hitstop > 0 ? 0 : dt * 60 * speed);
     this.belt(sim, time);
     this.spears(sim, time);
@@ -475,10 +485,13 @@ export class View {
       this.cam.position.set(this.eye.x + sh(), this.eye.y + sh(), this.eye.z + sh());
       this.cam.lookAt(this.aim);
     } else {
-      const an = this.angle + extra;
-      this.cam.position.set(this.focus.x + Math.sin(an) * this.dist + sh(), this.camH + sh(), this.focus.z + Math.cos(an) * this.dist + sh());
+      const an = this.angle + extra, back = Math.min(this.dist, FAR);
+      this.cam.position.set(this.focus.x + Math.sin(an) * back + sh(), this.camH + sh(), this.focus.z + Math.cos(an) * back + sh());
       this.cam.lookAt(this.focus);
     }
+    // cầm dọc mà hai người đứng thật xa: không lùi thêm nữa kẻo xuyên vào cây, vào nhà, mở rộng góc nhìn thay vào
+    const fov = film ? LENS : (2 * Math.atan(Math.tan((LENS * Math.PI) / 360) * Math.max(1, this.dist / FAR)) * 180) / Math.PI;
+    if (Math.abs(fov - this.cam.fov) > 0.01) { this.cam.fov = fov; this.cam.updateProjectionMatrix(); }
     if (bk && bk.y < -0.3) this.stage.shadeAt(bk.x, bk.z); else this.stage.shadeAt(0, 0);
 
     this.electric(sim, dt, speed, shot === 'select' || salute > 0);
@@ -542,6 +555,7 @@ export class View {
     // bụi mù quanh đám đánh nhau
     if (q?.phase === 'beat' && k > 0 && q.t < MOB.last && (this.dustT -= k) <= 0) { this.dustT = 5; const a = Math.random() * 6.3; this.sprite(false, q.ax + Math.sin(a) * 0.55, 0.12, q.az + Math.cos(a) * 0.55, 0.5, 0.7, 0xd9b78e, Math.sin(a) * 0.5, Math.cos(a) * 0.5, 0.35); }
   }
+  private auras = [new Aura(), new Aura()]; private calm = [new Aura(GOLD), new Aura(GOLD)];
   private dustT = 0;
 
   /** nét mặt và bàn tay của hai người lúc đang khóa nhau */
@@ -630,6 +644,8 @@ export class View {
     sim.f.forEach((f, i) => {
       const q = sim.spears[i], o = this.rigs[i].loose, halo = this.halos[i];
       halo.visible = q?.phase === 'rest' && sim.phase === 'fight';
+      const c = sim.carts[i];
+      if (c?.phase === 'rest' && sim.phase === 'fight' && f.state !== 'pickup') { halo.visible = true; halo.position.set(c.x, 0.025, c.z); halo.scale.setScalar(2.2 + Math.sin(time * 5) * 0.12); (halo.material as THREE.MeshBasicMaterial).opacity = sim.canPick(f) ? 0.95 : 0.45; }
       if (!q || !o) return;
       o.visible = true;
       const sx = Math.sin(q.h), sz = Math.cos(q.h), T = SPEAR.tip, tip = this.v1, dir = this.v2;

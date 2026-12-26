@@ -34,6 +34,8 @@ export class Cot {
   private yaw = 0;
   private from = new THREE.Vector3();
   private slid = 0;
+  /** đang ở ngoài sàn một mình, View đặt chỗ */
+  parked = false;
   /** hướng về phía máy quay; bị hất khỏi võng thì võng lăn ra phía ngược lại, nhường chỗ cho hai người */
   view = { x: 0, z: 1 };
 
@@ -69,6 +71,28 @@ export class Cot {
     this.frame.rotation.set(0, spin, 0);
     this.sling.position.copy(body.position); this.sling.quaternion.copy(body.quaternion);
     this.sling.translateY(-pivot);
+    this.tie();
+  }
+
+  private clear = 0;
+  /** võng trống chắn giữa máy quay và hai người thì mờ đi */
+  fade(on: boolean, dt: number) {
+    const to = on ? 1 : 0; if (this.clear === to) return;
+    this.clear = on ? Math.min(1, this.clear + dt * 6) : Math.max(0, this.clear - dt * 6);
+    this.root.traverse(o => {
+      if (!(o instanceof THREE.Mesh)) return;
+      const m = o.material as THREE.Material, see = this.clear > 0; if (m.transparent !== see) { m.transparent = see; m.needsUpdate = true; }
+      m.opacity = 1 - this.clear * 0.8; m.depthWrite = !see; o.castShadow = !see;
+    });
+  }
+
+  /** ông đã đứng dậy: võng trống lăn theo chỗ trận đấu tính ra */
+  roll(x: number, z: number, yaw: number, time: number) {
+    const p = this.root.position, d = (x - p.x) * Math.sin(yaw) + (z - p.z) * Math.cos(yaw), s = Math.sin(time * 0.45) * Math.min(1, Math.abs(d) * 9);
+    this.spin += d / WHEEL; p.set(x, 0, z); this.yaw = yaw; this.rock = this.slid = 0;
+    this.root.rotation.set(0, yaw, 0); this.frame.rotation.set(0, 0, 0);
+    // vải võng bị quán tính kéo lại phía sau
+    this.sling.position.set(0, 0, 0); this.sling.rotation.set(Math.max(-0.12, Math.min(0.12, d * 0.7)), 0, s * 0.12);
     this.tie();
   }
 

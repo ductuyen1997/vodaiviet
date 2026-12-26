@@ -19,7 +19,7 @@ import { pack, Rollback } from './net/rollback';
 import { AI, type Level } from './sim/ai';
 import { CHAR_IDS, CHARS, movesOf, type CharId } from './sim/chars';
 import { MOVES, type Move } from './sim/moves';
-import { MAX_HP, NO_INPUT, Sim, WINS_NEEDED, type Input } from './sim/sim';
+import { MAX_HP, NO_INPUT, POWER, Sim, WINS_NEEDED, type Input } from './sim/sim';
 
 type Mode = 'demo' | 'cpu' | 'duo' | 'train' | 'select' | 'online';
 const DUMMIES = ['Đứng yên', 'Ngồi', 'Thủ đứng', 'Thủ ngồi', 'Đánh trả'] as const;
@@ -155,6 +155,7 @@ function announce() {
       else if (e.what === 'smash') note(e.who, 'Choang!');
       else if (e.what === 'lock') note(foe, 'Bước ngang né chai!');
     }
+    else if (e.type === 'cart') { if (e.what !== 'kick') note(e.who, e.what === 'stop' ? 'Hụt rồi! Tới gần võng, ngồi + đấm để nằm lại' : 'Nằm lại cho khỏe!'); }
     else if (e.type === 'spear') note(e.who, { throw: 'Phóng lợn!', stick: 'Hụt rồi! Tới gần dao, ngồi + đấm để nhặt', drop: 'Tới gần dao, ngồi + đấm để nhặt', pick: 'Có hàng lại rồi!' }[e.what]);
     else if (e.type === 'zap') { if (e.what === 'jolt') note(e.who, 'Giật ngược!'); }
     else if (e.type === 'bike') {
@@ -163,6 +164,7 @@ function announce() {
       else if (e.what === 'go') note(e.who, 'Dzô!');
       else if (e.what === 'horn') note(foe, 'Xe tới, bước ngang!');
     }
+    else if (e.type === 'power') note(e.who, e.what === 'full' ? 'Đủ năng lượng!' : e.what === 'zen' ? 'Ngồi thiền…' : 'Chưa đủ năng lượng!');
     else if (e.type === 'match') matchMenu(e.winner);
     else if (e.type === 'hit') {
       const r = sim.last!, foe = sim.f[1 - r.attacker];
@@ -197,7 +199,7 @@ DUMMIES.forEach((d, i) => {
   $('#dummy').append(b);
 });
 
-const bars = [...hud.querySelectorAll<HTMLElement>('.side')].map(s => ({ fill: s.querySelector<HTMLElement>('.fill')!, trail: s.querySelector<HTMLElement>('.trail')!, pips: s.querySelector<HTMLElement>('.pips')!, wins: -1 }));
+const bars = [...hud.querySelectorAll<HTMLElement>('.side')].map(s => ({ fill: s.querySelector<HTMLElement>('.fill')!, trail: s.querySelector<HTMLElement>('.trail')!, pips: s.querySelector<HTMLElement>('.pips')!, power: s.querySelector<HTMLElement>('.power')!, ready: s.querySelector<HTMLElement>('.ready')!, wins: -1 }));
 function drawHud(dt: number) {
   bars.forEach((b, i) => {
     const f = sim.f[i], hp = f.hp / MAX_HP;
@@ -207,8 +209,15 @@ function drawHud(dt: number) {
     if (!wait[i]) trail[i] = Math.max(hp, trail[i] - dt * 0.6);
     b.fill.style.transform = `scaleX(${hp})`; b.trail.style.transform = `scaleX(${trail[i]})`;
     b.fill.classList.toggle('danger', hp <= 0.25);
+    b.power.firstElementChild!.setAttribute('style', `transform:scaleX(${f.power / POWER.max})`); b.power.classList.toggle('full', f.power >= POWER.max);
+    // nhắc phím cho người đang ngồi ở máy này; màn hình cảm ứng thì nút Tuyệt chiêu tự sáng
+    const can = sim.canSuper(i as 0 | 1), mine = mode === 'duo' || i === (mode === 'online' && match ? match.side : 0);
+    b.ready.hidden = !(can && mine);
+    if (!b.ready.hidden) { const k = mode === 'duo' ? keys[i ? 'p2' : 'p1'] : keys.solo, text = `Tuyệt chiêu: ${(['p', 'k', 'g'] as const).map(a => keyName(k[a][0])).join(' + ')}`; if (b.ready.textContent !== text) b.ready.textContent = text; }
     if (b.wins !== f.wins) { b.wins = f.wins; b.pips.innerHTML = Array.from({ length: WINS_NEEDED }, (_, k) => `<b class="${k < f.wins ? 'on' : ''}"></b>`).join(''); }
   });
+  // nút Tuyệt chiêu trên màn hình cảm ứng chỉ sáng khi mình đủ năng lượng
+  document.body.classList.toggle('charged', sim.canSuper(mode === 'online' && match ? match.side : 0));
   const sec = Math.ceil(sim.timer / 60), t = $('#timer');
   const text = mode === 'train' ? '∞' : String(sec);
   if (t.textContent !== text) t.textContent = text;
@@ -700,10 +709,11 @@ function help(from: () => void) {
   openMenu(`<h2>Cách chơi</h2><div class="cols">
     <div><div class="tc"><h3>Điều khiển</h3>${rows([['Cần bên trái', 'di chuyển, kéo xuống để ngồi'], ['Chạm nhanh hai lần', 'chạm mép cần: lao tới hoặc lùi nhanh'], ['Đấm, Đá, Thủ', 'P, K, G trong bảng đòn'], ['Vật', 'P+G'], ['Tuyệt chiêu', 'P+K+G']])}</div>
       <h3 class="kb">Phím</h3><div class="kb">${rows([...PROFILES.map(([p, name]) => { const k = keys[p], n = (a: Action) => esc(keyName(k[a][0])); return [name, `${n('u')} ${n('l')} ${n('d')} ${n('r')} · ${n('p')} đấm · ${n('k')} đá · ${n('g')} thủ`] as [string, string]; }), ['Esc', 'Tạm dừng']])}</div>
-      <h3>Di chuyển</h3>${rows([['→ →', 'Lao tới'], ['← ←', 'Lùi nhanh'], ['↑', 'Bước ngang vào trong'], ['↓ ↓', 'Bước ngang ra ngoài'], ['G khi chạm đất', 'Bật dậy nhanh']])}
+      <h3>Di chuyển</h3>${rows([['→ →', 'Lao tới'], ['← ←', 'Lùi nhanh'], ['↑', 'Bước ngang vào trong'], ['↓ ↓ thả ngay', 'Bước ngang ra ngoài'], ['G khi chạm đất', 'Bật dậy nhanh']])}
       <h3>Luật khắc chế</h3>${rows([['Đòn đánh', 'thắng vật'], ['Vật', 'thắng thủ đứng'], ['Thủ', 'thắng đòn đánh'], ['Ngồi', 'né đòn cao và vật, thua đòn trung'], ['Bước ngang', 'né đòn thẳng, thua đòn vòng']])}
+      <h3>Năng lượng</h3>${rows([['↓ ↓ giữ', 'ngồi thiền, tích nhanh nhất nhưng không đỡ được đòn'], ['Đấm đá', 'trúng hay hụt cũng tích được một ít'], ['Trúng đòn, đỡ đòn', 'tích được nhiều hơn đấm đá'], ['P+K+G', 'chiêu mạnh nhất, chỉ ra được khi thanh đầy']])}
       <h3>Gỡ vật</h3>${rows([['P+G', 'gỡ Quật trước'], ['→ P+G', 'gỡ Quăng qua đầu']])}</div>
-    ${CHAR_IDS.map(id => `<div><h3>Đòn của ${CHARS[id].name}</h3>${rows([...moves(id), ...(CHARS[id].palm ? [['Giữ G', 'ai đánh trúng bị giật ngược'] as [string, string]] : []), ...(CHARS[id].bare ? [['↓ P gần dao', 'nhặt dao đã phóng'] as [string, string]] : [])])}</div>`).join('')}</div>
+    ${CHAR_IDS.map(id => `<div><h3>Đòn của ${CHARS[id].name}</h3>${rows([...moves(id), ...(CHARS[id].palm ? [['Giữ G', 'ai đánh trúng bị giật ngược'] as [string, string]] : []), ...(CHARS[id].bare ? [(CHARS[id].cot ? ['↓ P gần võng', 'nằm lại lên võng sau khi đạp hụt'] : ['↓ P gần dao', 'nhặt dao đã phóng']) as [string, string]] : [])])}</div>`).join('')}</div>
     <p class="status">Ký hiệu: P đấm, K đá, G thủ, → là hướng về đối thủ.</p>`,
   [{ text: 'Quay lại', go: from }], { wide: true, back: from });
 }

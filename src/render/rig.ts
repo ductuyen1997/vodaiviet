@@ -192,6 +192,7 @@ export class Rig {
   private tails: Tail[] = [];
   private was = new THREE.Vector3();
   private weapon: THREE.Group | null = null;
+  private slung: THREE.Group | null = null;
   /** bản sao của cây dao để vẽ lúc đã rời tay; View đặt vào cảnh */
   loose: THREE.Group | null = null;
 
@@ -305,7 +306,8 @@ export class Rig {
 
     // đầu
     add(this.head, headShape(false, look.bun), facial);
-    if (!look.novice) add(this.head, headShape(true, look.bun || !!look.elder, st && !st.helmet ? new THREE.Color(st.top) : undefined, st && (st.mullet ? new THREE.Color(look.skin).lerp(new THREE.Color(look.hair), 0.5) : new THREE.Color(look.hair)), !!st?.mullet), hair);
+    // nhà sư thì cạo trọc: thầy và các chú tiểu
+    if (!look.novice && !look.grandpa) add(this.head, headShape(true, look.bun || !!look.elder, st && !st.helmet ? new THREE.Color(st.top) : undefined, st && (st.mullet ? new THREE.Color(look.skin).lerp(new THREE.Color(look.hair), 0.5) : new THREE.Color(look.hair)), !!st?.mullet), hair);
     if (st?.mullet) { // đuôi tóc xõa tới vai
       const tail = loft(smooth([[0.2, 0.04, 0.012, 0, -0.07], [0.15, 0.066, 0.03, 0, -0.078], [0.07, 0.067, 0.032, 0, -0.082], [0, 0.063, 0.03, 0, -0.082], [-0.06, 0.056, 0.024, 0, -0.088], [-0.1, 0.04, 0.012, 0, -0.096], [-0.112, 0.012, 0.004, 0, -0.1]]), 28), p = tail.attributes.position, col = new Float32Array(p.count * 3), hue = new THREE.Color(st.top);
       for (let i = 0; i < p.count; i++) { const lock = Math.sin(p.getX(i) * 190 + p.getY(i) * 9); p.setZ(i, p.getZ(i) - 0.004 * lock); if (p.getY(i) < -0.05) p.setY(i, p.getY(i) - 0.012 * lock); col.set([hue.r * (0.9 + lock * 0.12), hue.g * (0.9 + lock * 0.12), hue.b * (0.9 + lock * 0.12)], i * 3); }
@@ -387,6 +389,7 @@ export class Rig {
       }
       add(this.head, link([-0.009, 0.113, 0.116], [0.009, 0.113, 0.116], 0.0024, 6), wire);
       this.weapon = buildCane(); this.reach = CANE_TIP; this.inner.add(this.weapon);
+      this.slung = this.weapon.clone(); this.slung.visible = false; this.slung.position.set(0.2, -0.12, -0.17); this.slung.rotation.set(0.04, 0, 0.6); this.chest.add(this.slung);
       this.fan = buildFan(); this.fan.visible = false; this.inner.add(this.fan); this.cot = new Cot();
     } else if (look.bun || look.elder) {
       const bun = add(this.head, new THREE.SphereGeometry(0.05, 20, 14), hair, 0, 0.215, -0.068); bun.scale.set(1, 0.85, 1);
@@ -567,7 +570,10 @@ export class Rig {
     // vừa bị lật xuống đã rơi khỏi mép: bắt đầu từ thế nằm, đừng xoay ngược cú lật
     if (f.state === 'ringout' && this.from.flip[0]) this.from = poseFor({ ...f, state: 'down', t: 0 }, clock, foe);
     this.lastT = f.t;
-    if (this.weapon) this.weapon.visible = f.armed;
+    // đứng dưới đất đánh tay không thì giắt gậy ra sau lưng
+    const slung = !!this.slung && f.afoot && f.move !== 'cotK';
+    if (this.weapon) this.weapon.visible = f.armed && !slung;
+    if (this.slung) this.slung.visible = slung;
     this.blend += advance;
     let to = poseFor(f, clock, foe);
     const relaxed = this.cot && (salute > 0.5 || hasFan(f)), beat = performance.now() * 0.06;
@@ -594,8 +600,9 @@ export class Rig {
       this.fan.rotation.set(-0.5 + w * 0.4, -0.35, 0.3 + w * 0.12);
     }
     if (this.cot) {
-      if (onCot(f) || salute > 0) this.cot.carry(f.x, f.y, f.z, f.face, this.body, PIVOT, this.pose.body[1] * D);
-      else this.cot.wait(f.x, f.z, f.face, f.state === 'getup' && f.t > 4 ? 0.2 : 0, advance, clock);
+      if (this.cot.parked || f.afoot && f.state === 'attack') { /* võng đang lăn một mình, View đặt chỗ */ }
+      else if (onCot(f) || salute > 0) this.cot.carry(f.x, f.y, f.z, f.face, this.body, PIVOT, this.pose.body[1] * D);
+      else this.cot.wait(f.x, f.z, f.face, f.state === 'getup' && f.t > 4 || f.afoot && (f.state === 'hit' || f.state === 'block') ? 0.2 : 0, advance, clock);
     }
     if (this.rope) {
       const at = (o: THREE.Object3D, x: number, y: number, z: number) => { o.updateWorldMatrix(true, false); return o.localToWorld(new THREE.Vector3(x, y, z)); };
