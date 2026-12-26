@@ -166,6 +166,8 @@ function announce() {
     }
     else if (e.type === 'grab') { const f = sim.f.find(f => f.state === 'throwing' && f.move === 'gnp'); if (f) note(f.id, `${MOVES.gnp.name}!`); }
     else if (e.type === 'hoist') { if (e.what === 'grab') note(e.who, `${MOVES[sim.f[e.who].move ?? 'toeH'].name}!`); }
+    else if (e.type === 'whirl') { if (e.what === 'wrap') note(e.who, `${MOVES.whirl.name}!`); else if (e.what === 'out') note((1 - e.who) as 0 | 1, 'Chóng mặt quá!'); }
+    else if (e.type === 'steed') { if (e.what === 'neigh') note(e.who, 'Chiến mã hí vang!'); else if (e.what === 'run') note((1 - e.who) as 0 | 1, 'Ngựa phi tới! Bước ngang né!'); }
     else if (e.type === 'ddos') { const foe = (1 - e.who) as 0 | 1; if (e.what === 'type') note(e.who, `${MOVES.ddos.name}!`); else if (e.what === 'send') note(foe, 'Bước ngang né gói tin!'); else if (e.what === 'miss') note(e.who, 'Gói tin đi lạc rồi!'); else note(foe, e.what === 'cut' ? 'Mất kết nối!' : 'Đã kết nối lại!'); }
     else if (e.type === 'coffee') { if (e.what === 'offer') note(e.who, 'Mời uống cà phê nè!'); else if (e.what === 'stain') note((1 - e.who) as 0 | 1, 'Nóng! Bẩn hết áo rồi!'); }
     else if (e.type === 'orb') { if (e.what === 'charge') note(e.who, `${MOVES.orb.name}!`); }

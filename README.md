@@ -11,6 +11,8 @@ Game đối kháng 3D 1 chọi 1, lấy cảm hứng từ Virtua Fighter 2. Thre
 - `src/sim/ride.ts`: đường chạy của xe trong tuyệt chiêu Gọi Exciter (hình xe ở `src/render/bike.ts`).
 - `src/render/belt.ts`, `src/render/bolts.ts`, `src/render/cable.ts`, `src/render/orb.ts`: dây đai mềm, tia điện, cầu điện, nắp hầm và dây điện dưới sàn của Thầy Bảy.
 - `src/render/robot.ts`: bàn phím cơ, màn hình gõ mật mã và robot cầm súng của Anh IT.
+- `src/render/horse.ts`: ngựa chiến của Tướng Quân (thân uốn được ở cổ, bốn chân tự tìm chỗ đặt vó, tư thế theo đòn); `src/render/general.ts`: đại đao, giáp, mũ trụ.
+- `src/render/lasso.ts`: phần đuôi sợi dây đu khi Cô Mây quấn đối thủ (nối liền với `rope.ts`) và chùm sao chóng mặt.
 - `src/render/court.ts`: ba toong, hèo, thẻ lệnh, áo gấm trong phiên tòa của Ông Hội Đồng. Chủ tọa luôn ở phía bắc đài (z âm); Pháp trường và Cung điện dùng luôn vị quan, vị vua ngồi sẵn ở đó, Sân đình thì phán quan bước lên đài.
 - `src/render/places.ts`: danh sách sân đấu; `stage.ts` là khung chung và Sân đình, `scaffold.ts` là Pháp trường, `palace.ts` là Cung điện triều đình.
 - `src/render/rope.ts`: sợi dây xiếc của Cô Mây.

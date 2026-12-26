@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { AI } from '../src/sim/ai';
+import { CHAR_IDS, type CharId } from '../src/sim/chars';
 import { MOVES, type MoveId } from '../src/sim/moves';
 import { onRope, poseFor } from '../src/render/poses';
-import { HOIST, MAX_HP, NO_INPUT, POWER, RING, Sim, SWOOP, type Input } from '../src/sim/sim';
+import { HOIST, MAX_HP, NO_INPUT, POWER, RING, Sim, SWOOP, WHIRL, type Input } from '../src/sim/sim';
 
 const I = (o: Partial<Input> = {}): Input => ({ ...NO_INPUT, ...o });
 const run = (s: Sim, n: number, a: Partial<Input> = {}, b: Partial<Input> = {}) => { for (let i = 0; i < n; i++) s.step(I(a), I(b)); };
-const vs = (gap = 1.8) => { const s = new Sim(false, ['may', 'lam']); while (s.phase !== 'fight') s.step(I(), I()); s.f.forEach(f => (f.power = POWER.max)); s.f[0].x = -gap / 2; s.f[1].x = gap / 2; return s; };
+const vs = (gap = 1.8, foe: CharId = 'lam') => { const s = new Sim(false, ['may', foe]); while (s.phase !== 'fight') s.step(I(), I()); s.f.forEach(f => (f.power = POWER.max)); s.f[0].x = -gap / 2; s.f[1].x = gap / 2; return s; };
 const X = { p: true, k: true, g: true };
 const call = (s: Sim, foe: (s: Sim) => Partial<Input> = () => ({}), n = 420) => {
   const seen = new Set<string>(), said: string[] = [], reach: number[] = []; let high = 0, jump = 0;
@@ -88,9 +89,20 @@ describe('tư thế trên dây', () => {
       for (let k = 0; k < 9000 && s.phase !== 'matchEnd'; k++) {
         s.step(a.next(), b.next()); const f = s.f[0], p = poseFor(f, s.frame, s.f[1]);
         if (!Object.values(p).every(v => v.every(Number.isFinite))) bad.add(`NaN ${f.state} ${f.move}`);
-        if (onRope(f)) { on++; if (Math.abs(p.body[2]) > 0.7) bad.add(`bay vọt ${f.state} ${f.move}`); } else { off++; if (!['air', 'down', 'thrown', 'ringout', 'getup'].includes(f.state)) bad.add(`rời dây ${f.state}`); }
+        if (onRope(f)) { on++; if (Math.abs(p.body[2]) > 0.7) bad.add(`bay vọt ${f.state} ${f.move}`); } else { off++; if (!['air', 'down', 'thrown', 'ringout', 'getup'].includes(f.state)) bad.add(`rời dây ${f.state} ${f.move}`); }
       }
     }
     expect([...bad]).toEqual([]); expect(on).toBeGreaterThan(off * 2);
+  });
+  it('P+G quấn dây quay ba vòng: đủ sát thương, đối thủ chóng mặt, cả vòng quay nằm trên sàn', () => {
+    for (const foe of CHAR_IDS) for (const [ax, az, bx, bz] of [[-0.5, 0, 0.5, 0], [4, 0, 4.95, 0], [4.9, 4.9, 4.2, 4.2], [-4.95, 0, -4, 0]]) {
+      const s = vs(1, foe); Object.assign(s.f[0], { x: ax, z: az }); Object.assign(s.f[1], { x: bx, z: bz }); s.f[0].face = Math.atan2(bx - ax, bz - az); s.f[1].face = Math.atan2(ax - bx, az - bz); run(s, 2, { p: true, g: true }); let turned = 0, last = s.f[0].face, dizzy = 0;
+      for (let i = 0; i < 170; i++) { s.step({ ...NO_INPUT }, { ...NO_INPUT }); const f = s.f[0], o = s.f[1]; if (o.state === 'thrown') { const d = f.face - last; turned += Math.atan2(Math.sin(d), Math.cos(d)); expect(Math.max(Math.abs(o.x), Math.abs(o.z)), foe).toBeLessThanOrEqual(RING); } last = f.face; dizzy = Math.max(dizzy, o.dizzy); }
+      expect(s.f[1].hp, `${foe} ${ax},${az}`).toBe(MAX_HP - MOVES.whirl.damage); expect(turned / Math.PI / 2, `${foe} ${ax},${az}`).toBeGreaterThan(2.7); expect(dizzy).toBe(WHIRL.dizzy); expect(s.overReason).toBe(null);
+    }
+  });
+  it('quấn dây: ngồi xuống thì hụt, bấm vật kịp thì thoát', () => {
+    const a = vs(1); run(a, 20, {}, { d: true }); run(a, 2, { p: true, g: true }, { d: true }); run(a, 60, {}, { d: true }); expect(a.f[1].hp).toBe(MAX_HP);
+    const b = vs(1); run(b, 2, { p: true, g: true }); while (b.f[1].state !== 'thrown') run(b, 1); run(b, 2, {}, { p: true, g: true }); run(b, 10); expect(b.last?.result).toBe('escape'); expect(b.f[1].hp).toBe(MAX_HP);
   });
 });

@@ -195,6 +195,9 @@ export class AI {
 
     if (!free || this.q.length) return;
 
+    if (op.dizzy && op.state === 'hit' && op.stun - op.t > 16) { // đối thủ đang chóng mặt: áp vào mà đánh
+      return dist > 1.15 ? this.hold({ f: true }, 3) : this.rnd() < cfg.combo ? this.press({ d: true, f: true, p: true }) : this.combo('k');
+    }
     if (op.state === 'lag') { // đối thủ đứng hình: tranh thủ phang
       if (dist > 1.15) return this.hold({ f: true }, 4);
       const r = this.rnd(); if (r < 0.4) return this.combo('k'); if (r < 0.6) return this.press({ p: true, k: true }); if (r < 0.8) return this.press({ f: true, p: true }); return this.press({ k: true });

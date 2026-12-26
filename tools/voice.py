@@ -14,7 +14,7 @@ CAST = {
     'mc': ('Minh Đức', 1), 'lam': ('Hải Đăng', 1), 'som': ('Quang Sơn', 1), 'tu': ('Adam', 1.04), 'bay': ('Thái Sơn', 0.95), 'kha': ('Adam bựa', 1.05),
     'ken': ('Quốc Tuấn', 1), 'ong': ('Thiền Tâm Đức', 0.97), 'dode': ('Xuân Vĩnh', 1), 'sude': ('Ngọc Huyền', 1.17), 'de': ('Phạm Tuyên', 1.05),
     'dev': ('Đức Trí', 1.04), 'may': ('Mỹ Duyên', 1.02), 'hip': ('Thanh Bình', 1.06), 'robo': ('Minh Triết', 0.93),
-    'hoi': ('Minh Triết', 0.97), 'quan': ('Thiện Minh', 0.9), 'vua': ('Quang Sơn', 0.92),
+    'tuong': ('Quang Sơn', 0.95), 'hoi': ('Minh Triết', 0.97), 'quan': ('Thiện Minh', 0.9), 'vua': ('Quang Sơn', 0.92),
 }
 
 def metal(x):

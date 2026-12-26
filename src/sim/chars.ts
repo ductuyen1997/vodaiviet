@@ -73,8 +73,8 @@ export const CHARS: Record<CharId, Character> = {
     set: { ...VOVINAM, P: 'key1', dP: 'keyL', fP: 'keyT', dfP: 'keyU', K: 'stomp', bK: 'keyB', S: 'keyS', G: 'keyG', KG: 'coffee', T: 'ddos', X: 'bot' },
   },
   may: {
-    id: 'may', name: 'Cô Mây', style: 'Xiếc đu dây', about: 'Đu dây suốt trận, tung toàn đòn chân.', rope: true, stats: { speed: 4, power: 3, reach: 3 },
-    set: { P: 'toe1', dP: 'toeL', fP: 'toeT', dfP: 'toeU', K: 'toeK', uK: 'toeJ', dK: 'toeS', fK: 'toeF', bK: 'toeB', KG: 'toeH', S: 'toeX', T: 'throwF', bT: 'throwB', G: 'toeG', X: 'swoop' },
+    id: 'may', name: 'Cô Mây', style: 'Xiếc đu dây', about: 'Đu dây tung đòn chân, quấn dây xoay chóng mặt.', rope: true, stats: { speed: 4, power: 3, reach: 3 },
+    set: { P: 'toe1', dP: 'toeL', fP: 'toeT', dfP: 'toeU', K: 'toeK', uK: 'toeJ', dK: 'toeS', fK: 'toeF', bK: 'toeB', KG: 'toeH', S: 'toeX', T: 'whirl', bT: 'throwB', G: 'toeG', X: 'swoop' },
   },
   hip: {
     id: 'hip', name: 'B-boy Tèo', style: 'Hiphop trồng chuối', about: 'Đứng bằng hai tay, xoay đầu, đá quét vòng tròn.', hand: true, stats: { speed: 4, power: 4, reach: 2 },

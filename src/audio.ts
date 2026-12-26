@@ -70,6 +70,22 @@ function tone(from: number, to: number, len: number, vol: number, type: Oscillat
 }
 const drum = (delay: number, vol = 0.9) => { tone(150, 62, 0.5, vol, 'sine', delay); hiss(900, 0.7, 0.07, vol * 0.5, 300, 'lowpass', delay); };
 
+/** ngựa hí: tiếng rung cao vút rồi tuột dần xuống, lẫn hơi thở */
+function whinny(vol = 0.3) {
+  if (!ctx) return;
+  const t = ctx.currentTime, len = 1.15, o = ctx.createOscillator(), o2 = ctx.createOscillator(), lfo = ctx.createOscillator(), dep = ctx.createGain(), trem = ctx.createGain(), g = ctx.createGain(), f = ctx.createBiquadFilter();
+  o.type = 'sawtooth'; o2.type = 'triangle';
+  for (const [q, k] of [[o, 1], [o2, 2.01]] as const) { q.frequency.setValueAtTime(620 * k, t); q.frequency.linearRampToValueAtTime(1180 * k, t + 0.16); q.frequency.linearRampToValueAtTime(980 * k, t + 0.5); q.frequency.exponentialRampToValueAtTime(380 * k, t + len); }
+  lfo.frequency.setValueAtTime(15, t); lfo.frequency.linearRampToValueAtTime(9, t + len); dep.gain.value = 90; lfo.connect(dep); dep.connect(o.frequency); dep.connect(o2.frequency);
+  const sh = ctx.createGain(); sh.gain.value = 0.35; trem.gain.value = 0.65; lfo.connect(sh).connect(trem.gain);
+  f.type = 'bandpass'; f.Q.value = 0.9; f.frequency.setValueAtTime(1700, t); f.frequency.linearRampToValueAtTime(1000, t + len);
+  g.gain.setValueAtTime(0.001, t); g.gain.linearRampToValueAtTime(vol, t + 0.07); g.gain.setValueAtTime(vol, t + 0.55); g.gain.exponentialRampToValueAtTime(0.001, t + len);
+  o.connect(trem); o2.connect(trem); trem.connect(f).connect(g).connect(out); for (const q of [o, o2, lfo]) { q.start(t); q.stop(t + len); }
+  hiss(2600, 1, 0.5, vol * 0.5, 1400, 'bandpass', 0.05); hiss(500, 1.2, 0.35, vol * 0.8, 260, 'bandpass', 0.95); // cuối câu thở phì
+}
+/** một vó nện xuống sàn gỗ */
+const clop = (delay: number, vol = 0.5) => { tone(230, 95, 0.07, vol, 'triangle', delay); hiss(1500, 1.6, 0.035, vol * 0.7, 700, 'bandpass', delay); };
+
 export function play(sim: Sim) {
   for (const e of sim.events) {
     switch (e.type) {
@@ -89,6 +105,17 @@ export function play(sim: Sim) {
       case 'orb': if (e.what === 'charge') { tone(90, 330, 0.7, 0.2, 'sawtooth'); hiss(1200, 2, 0.7, 0.2, 5200); } else if (e.what === 'born') { tone(330, 660, 0.25, 0.22, 'triangle'); hiss(5000, 1, 0.25, 0.3, 2000); } else if (e.what === 'gone') hiss(3000, 1.2, 0.2, 0.2, 600); else { tone(130, 96, 0.18, 0.2, 'sawtooth'); hiss(5400, 1.5, 0.16, 0.38, 2600); } break;
       case 'hatch': if (e.what === 'pull') { hiss(4200, 3, 0.25, 0.14, 2600); tone(100, 104, 0.35, 0.08, 'sawtooth'); /* nhỏ thôi, Thầy Bảy đang nói */ } else { for (const [f, d] of e.what === 'open' ? [[310, 0], [470, 0.05]] : [[240, 0], [180, 0.04]]) tone(f, f * 0.93, 0.3, 0.2, 'triangle', d); hiss(900, 0.8, 0.12, 0.4, 300); } break;
       case 'buff': if (e.what === 'rip') { hiss(3200, 0.9, 0.28, 0.5, 900); hiss(1800, 1.2, 0.2, 0.3, 500); } else if (e.what === 'flex') { drum(0, 1); drum(0.18, 0.8); tone(110, 165, 0.5, 0.3, 'sawtooth'); } else if (e.what === 'heave') { tone(420, 300, 0.12, 0.14, 'triangle'); hiss(500, 0.6, 0.35, 0.3, 1600); } else if (e.what === 'bash') { drum(0, 1.1); for (const [f, d] of [[620, 0], [930, 0.03], [510, 0.12]]) tone(f, f * 0.96, 0.35, 0.16, 'triangle', d); hiss(1400, 0.6, 0.3, 0.6, 300); } else { hiss(500, 0.7, 0.4, 0.4, 2600); drum(0, 0.8); } break;
+      case 'whirl':
+        if (e.what === 'wrap') { for (let i = 0; i < 4; i++) hiss(700 + i * 160, 1.4, 0.12, 0.35, 2400, 'bandpass', i * 0.095); tone(260, 180, 0.1, 0.3, 'triangle', 0.4); }
+        else if (e.what === 'turn') hiss(420, 0.9, 0.42, 0.45, 1500);
+        else for (let i = 0; i < 6; i++) tone(980 - i * 60, 1240 - i * 70, 0.12, 0.12, 'triangle', i * 0.13);
+        break;
+      case 'steed':
+        if (e.what === 'neigh') whinny();
+        else if (e.what === 'run') for (let i = 0; i < 4; i++) for (const [d, v] of [[0, 0.5], [0.05, 0.4], [0.12, 0.6]]) clop(i * 0.27 + d, v);
+        else if (e.what === 'skid') { hiss(900, 0.8, 0.35, 0.4, 350); clop(0.05, 0.4); clop(0.13, 0.5); clop(0.22, 0.4); }
+        else if (e.what === 'kick') { clop(0, 0.9); drum(0, 0.9); hiss(700, 0.8, 0.16, 0.4, 2400); }
+        break;
       case 'hoist': if (e.what === 'toss') { hiss(500, 0.7, 0.4, 0.4, 2600); drum(0, 0.8); } else tone(240, 420, 0.25, 0.14, 'triangle'); break;
       case 'cart': if (e.what === 'kick') { drum(0, 0.9); tone(880, 640, 0.18, 0.16, 'triangle'); hiss(500, 0.5, 0.6, 0.3, 1400); } else tone(420, 300, 0.12, 0.1, 'triangle'); break;
       case 'power': if (e.what === 'full') { tone(520, 780, 0.12, 0.22, 'triangle'); tone(780, 1040, 0.22, 0.22, 'triangle', 0.1); } else if (e.what === 'zen') { tone(262, 260, 1.4, 0.2); tone(524, 521, 1, 0.08); tone(786, 780, 0.6, 0.04); } else tone(150, 110, 0.12, 0.2, 'square'); break;

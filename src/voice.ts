@@ -38,6 +38,8 @@ export function cues(sim: Sim, dice: () => number = Math.random, royal = false):
     else if (e.type === 'bike') { if (e.what === 'whistle') line(e.who, 'call', 0.65); else if (e.what === 'go') line(e.who, 'go'); }
     else if (e.type === 'swing') { const s = sim.f.findIndex(f => f.state === 'attack'); if (s >= 0) grunt(s as 0 | 1, 'atk', e.heavy ? 0.45 : 0.12); }
     else if (e.type === 'hoist') { if (e.what === 'grab' && sim.f[e.who].move === 'legbar') line(e.who, 'atk2'); else if (e.what === 'grab' && sim.f[e.who].move === 'baH') line(e.who, 'hook'); }
+    else if (e.type === 'whirl') { if (e.what === 'wrap') line(e.who, 'whirl'); }
+    else if (e.type === 'steed') { if (e.what === 'neigh') line(e.who, 'rear'); }
     else if (e.type === 'ddos') { if (e.what === 'type') line(e.who, 'ddos'); }
     else if (e.type === 'coffee') { if (e.what !== 'stain') line(e.who, e.what === 'offer' ? 'coffee' : 'toss'); }
     else if (e.type === 'orb') { if (e.what === 'charge') line(e.who, 'orb'); }

@@ -34,6 +34,8 @@ export const VISAGE = {
   hip: v({ wide: 1.03, jaw: 0.04, chin: 0.004, cheek: 2, ridge: 1.2, noseW: 1.45, noseOut: 1, bridge: 0.7, eyeW: 1.1, eyeH: 1.12, gap: 0.0015, brow: 1.3, browTilt: 0.05, arch: 1.1, mouthW: 1.18, lips: 1.6, smile: 0.004, goatee: true, iris: '#1e100a' }),
   // mặt phì, cằm nọng, mắt híp liếc, nốt ruồi
   hoi: v({ wide: 1.1, jaw: 0.3, chin: -0.003, jowl: 2.2, ridge: 0.7, noseW: 1.25, noseOut: 1.35, bridge: 1.3, noseLow: 0.005, eyeW: 0.95, eyeH: 0.6, tilt: 0.16, lid: 0.3, bags: 1, brow: 0.9, browTilt: 0.32, browUp: 0.004, arch: 0.8, mouthW: 1.05, lips: 0.75, smirk: 0.007, mole: [-0.034, -0.05] }),
+  // mặt chữ điền, mắt phượng mày ngài, da sạm nắng gió
+  tuong: v({ wide: 1.04, jaw: 0.2, chin: 0.003, cheek: 1.7, ridge: 1.8, noseW: 1.05, noseOut: 1.2, bridge: 1.6, eyeW: 1.14, eyeH: 0.72, tilt: 0.24, brow: 1.8, browTilt: 0.34, browUp: -0.002, arch: 0.4, lips: 0.9, smile: -0.003, scar: [-0.05, 0.02, -0.03, -0.02] }),
   // người phụ
   quan: v({ wide: 1.08, jaw: 0.22, cheek: 1.6, ridge: 2, noseW: 1.2, eyeH: 0.9, brow: 2.1, browTilt: 0.3, browUp: -0.004, arch: 0.3, smile: -0.005, lips: 0.8 }),
   linh1: v({ wide: 1.05, jaw: 0.16, noseW: 1.25, eyeH: 0.8, brow: 1.4, smile: -0.003, shadow: 0.4 }),

@@ -1,6 +1,6 @@
 /** Dựng cảnh, camera bám hai võ sĩ, tia lửa và bụi. Chỉ đọc trạng thái trận đấu, không sửa. */
 import * as THREE from 'three';
-import { CABLE, COFFEE, DDOS, ORB, HOIST, HOOK, HULK, HORSE, LASH, SWOOP, ARMBAR, LEGBAR, POUND, BOT, MOB, COURT, CHOKE, CLIMB, CLINCH, CREW, GARLIC, RNC, SCISSOR, SPEAR, SQUAD, ZAP, ZEN, type Sim } from '../sim/sim';
+import { WHIRL, TRAM, CABLE, COFFEE, DDOS, ORB, HOIST, HOOK, HULK, HORSE, LASH, SWOOP, ARMBAR, LEGBAR, POUND, BOT, MOB, COURT, CHOKE, CLIMB, CLINCH, CREW, GARLIC, RNC, SCISSOR, SPEAR, SQUAD, ZAP, ZEN, type Sim } from '../sim/sim';
 import { CHARS, type CharId } from '../sim/chars';
 import { Rig, type Look } from './rig';
 import { PLACES, type PlaceId } from './places';
@@ -16,6 +16,7 @@ import { Orb } from './orb';
 import { Coffee } from './coffee';
 import { Lag } from './lag';
 import { Belt } from './belt';
+import { Dizzy, Lasso } from './lasso';
 import { heaving, brawler, disciple, henchman, judging, warding } from './poses';
 import { Robot, Terminal } from './robot';
 import { buildTablet } from './court';
@@ -64,6 +65,10 @@ const LOOKS: Record<CharId, [Look, Look]> = {
     { suit: '#f0a81e', trim: '#222222', belt: '#b3271d', badge: '#f0c030', skin: '#c08a5e', hair: '#17110e', bun: false, hiphop: '#d8362a', street: { tee: '#f0a81e', ink: '#1d1c22', jeans: '#2f5f8f', top: '#17110e', unarmed: true, print: ['HIP HOP', 'TRỒNG CHUỐI'], chain: '#f0bb3c' } },
     { suit: '#7a3fc0', trim: '#222222', belt: '#b3271d', badge: '#f0c030', skin: '#c08a5e', hair: '#17110e', bun: false, hiphop: '#38c6a0', street: { tee: '#7a3fc0', ink: '#f4f0e4', jeans: '#c9b48a', top: '#17110e', unarmed: true, print: ['HIP HOP', 'TRỒNG CHUỐI'], chain: '#dfe3e8' } },
   ],
+  tuong: [
+    { suit: '#7a1712', trim: '#b8221a', belt: '#e2ac3a', badge: '#f0c030', skin: '#c98d62', hair: '#17110e', bun: false, plain: true, pants: '#2a2024', general: { metal: '#c98a2a', ground: '#4a140e', coat: { hide: '#7a3a1c', dark: '#1c100a', sock: '#f0e6d8', mane: '#1a100c', cloth: '#a81c16', trim: '#f0c24a' } } },
+    { suit: '#1b3a6a', trim: '#2a5aa8', belt: '#e2ac3a', badge: '#f0c030', skin: '#c98d62', hair: '#17110e', bun: false, plain: true, pants: '#23262e', general: { metal: '#a9b4be', ground: '#1a2434', coat: { hide: '#e6e2da', dark: '#77716c', sock: '#e6e2da', mane: '#d8d2c6', cloth: '#1f4f9c', trim: '#f0c24a' } } },
+  ],
   hoi: [
     { suit: '#3b1d5e', trim: '#e6b442', belt: '#e6b442', badge: '#f0c030', skin: '#d9a57c', hair: '#1a1412', bun: false, plain: true, council: true, pants: '#efeadd' },
     { suit: '#0f4a45', trim: '#e6b442', belt: '#e6b442', badge: '#f0c030', skin: '#d9a57c', hair: '#8d8780', bun: false, plain: true, council: true, pants: '#efeadd' },
@@ -94,8 +99,9 @@ const LIMB: Record<MoveId, 'lh' | 'rh' | 'lf' | 'rf' | 'wp'> = {
   cane1: 'wp', cane2: 'wp', cane3: 'wp', caneT: 'wp', caneL: 'wp', caneU: 'wp', caneS: 'wp', caneG: 'wp', spinB: 'wp', lash: 'wp', mob: 'wp',
   ba1: 'wp', ba2: 'wp', ba3: 'wp', baT: 'wp', baL: 'wp', baU: 'wp', baB: 'wp', baG: 'wp', baH: 'wp', hulk: 'rh', cable: 'rh', orb: 'rh', coffee: 'rh', ddos: 'rh', baS: 'wp', toa: 'wp', swingK: 'lf', hopK: 'lf', ramK: 'lf', cotK: 'rf',
   key1: 'wp', key2: 'wp', key3: 'wp', keyT: 'wp', keyL: 'wp', keyU: 'wp', keyB: 'wp', keyG: 'wp', keyS: 'wp', bot: 'wp',
-  toe1: 'rf', toe2: 'lf', toe3: 'lf', toeT: 'lf', toeL: 'rf', toeU: 'rf', toeK: 'rf', toeJ: 'rf', toeS: 'rf', toeF: 'rf', toeB: 'rf', toeG: 'lf', toeX: 'lf', toeH: 'lf', swoop: 'lf',
+  toe1: 'rf', toe2: 'lf', toe3: 'lf', toeT: 'lf', toeL: 'rf', toeU: 'rf', toeK: 'rf', toeJ: 'rf', toeS: 'rf', toeF: 'rf', toeB: 'rf', toeG: 'lf', toeX: 'lf', toeH: 'lf', swoop: 'lf', whirl: 'rh',
   hip1: 'rf', hip2: 'lf', hip3: 'lf', hipT: 'rf', hipL: 'rf', hipU: 'rf', hipK: 'rf', hipJ: 'rf', hipS: 'rf', hipF: 'lf', hipB: 'rf', hipG: 'lf', headS: 'lf', horse: 'rf',
+  ma1: 'wp', ma2: 'wp', ma3: 'wp', maT: 'wp', maL: 'wp', maU: 'wp', maB: 'wp', maX: 'wp', maK: 'wp', maJ: 'wp', maS: 'wp', maF: 'wp', maG: 'wp', maR: 'wp', tram: 'wp',
 };
 
 /** vệt sáng theo tay chân */
@@ -158,6 +164,7 @@ export class View {
   private lags = [new Lag(), new Lag()];
   private glow = new THREE.PointLight(0x86b8ff, 0, 12, 1.4);
   private belts = [new Belt(), new Belt()];
+  private lassos: Lasso[] = []; private dizzies = [new Dizzy(), new Dizzy()];
   private stuck = [buildGarlic(), buildGarlic()];
   /** vòng sáng quanh cây dao đang nằm chờ nhặt */
   private halos = [0, 1].map(() => new THREE.Mesh(new THREE.RingGeometry(0.4, 0.46, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xf2c12e, transparent: true, depthWrite: false })));
@@ -228,12 +235,13 @@ export class View {
       if (r.loose) this.scene.add(r.loose);
       if (r.cot) this.scene.add(r.cot.root);
       if (r.rope) this.scene.add(r.rope.mesh);
+      if (r.horse) this.scene.add(r.horse.root);
     }
     return r;
   }
   setCharacters([a, b]: readonly [CharId, CharId]) {
     this.rigs = [this.rig(a, 0), this.rig(b, a === b ? 1 : 0)];
-    for (const r of this.made.values()) { r.root.visible = this.rigs.includes(r); if (r.cot) r.cot.root.visible = r.root.visible; if (r.rope) r.rope.mesh.visible = r.root.visible; }
+    for (const r of this.made.values()) { r.root.visible = this.rigs.includes(r); if (r.cot) r.cot.root.visible = r.root.visible; if (r.rope) r.rope.mesh.visible = r.root.visible; if (r.horse) r.horse.root.visible = r.root.visible; }
     if (this.fresh) { // vẽ trước bộ xương một khung để lúc bị giật không khựng
       this.fresh = false;
       for (const r of this.rigs) r.shock(true, 0);
@@ -463,9 +471,10 @@ export class View {
       r.cot.fade(q?.phase === 'rest' && sim.f.some(f => { const dx = f.x - cx, dz = f.z - cz, n = Math.hypot(dx, dz) || 1, u = ((q.x - cx) * dx + (q.z - cz) * dz) / n; return u < n - 0.35 && Math.abs((q.x - cx) * dz - (q.z - cz) * dx) / n < 1.15; }), dt);
       const f = sim.f[i], g = q && f.state === 'throwing' && f.move === 'hulk' && f.bash ? heaving(f.t) : null;
       if (g) r.cot.heave(f.x, f.z, f.face, g); else if (q) r.cot.roll(q.x, q.z, q.h, sim.frame); });
+    for (const r of this.rigs) if (r.horse) r.horse.view = sim.view;
     this.mob(sim, sim.hitstop > 0 ? 0 : dt * 60 * speed);
     this.trial(sim, sim.hitstop > 0 ? 0 : dt * 60 * speed);
-    this.belt(sim, time);
+    this.belt(sim, time); this.lasso(sim, time);
     sim.f.forEach((f, i) => { const o = sim.f[1 - i], on = f.move === 'ddos' && f.state === 'attack'; this.lags[i].update(on ? f.t - MOVES.ddos.startup : null, f, on && f.t >= MOVES.ddos.startup && !f.connected ? 7 : Math.min(7, sim.dist()), o, o.state === 'lag' ? DDOS.hold - o.t : 0, DDOS.hold, sim.frame, this.cam); });
     this.serve(sim, sim.hitstop > 0 ? 0 : dt * 60 * speed);
     this.wire(sim, sim.hitstop > 0 ? 0 : dt * 60 * speed);
@@ -499,6 +508,11 @@ export class View {
     if (kn) { extra = (sim.onLeft(kn.id) ? 1 : -1) * 0.35 * Math.sin(Math.PI * Math.min(1, kn.t / CLINCH.total)); want = 3.4 * narrow; fy = 1.08; height = 1.4; }
     const hr = sim.f.find(f => f.state === 'throwing' && f.move === 'horse');
     if (hr) { extra = (sim.onLeft(hr.id) ? 1 : -1) * 0.45 * Math.sin(Math.PI * Math.min(1, hr.t / HORSE.total)); want = 3.7 * narrow; fy = 0.88; height = 1.75; }
+    if (sim.f.some(f => CHARS[f.char].mount)) { want = Math.max(want, 4.3 * narrow); fy = Math.max(fy, 1.16); height = Math.max(height, 1.6); }
+    const tr = sim.f.find(f => f.move === 'tram' && (f.state === 'attack' || f.state === 'throwing'));
+    if (tr) { const on = tr.state === 'throwing'; want = Math.max(want, (on ? 4.6 : 5) * narrow); fy = 1.22; height = 1.45; extra = (sim.onLeft(tr.id) ? 1 : -1) * (on ? 0.3 * Math.sin(Math.PI * Math.min(1, tr.t / TRAM.total)) : 0.1); }
+    const wh = sim.f.find(f => f.state === 'throwing' && f.move === 'whirl');
+    if (wh && wh.t < WHIRL.out + 6) { fx = wh.x; fz = wh.z; want = 4.4 * narrow; height = 2.05; fy = 0.95; }
     const ho = sim.f.find(f => f.state === 'throwing' && f.move === 'toeH');
     if (ho && ho.t < HOIST.toss + 6) { extra = (sim.onLeft(ho.id) ? 1 : -1) * 0.3 * Math.sin(Math.PI * Math.min(1, ho.t / HOIST.total)); const up = THREE.MathUtils.smoothstep(ho.t, HOIST.grab, HOIST.up); want = (4 + up * 1.4) * narrow; fy = 1.05 + up * 0.65; height = 1.5 + up * 0.2; }
     const hk = sim.f.find(f => f.state === 'throwing' && f.move === 'hulk' && f.t < HULK.toss);
@@ -763,6 +777,24 @@ export class View {
   }
 
   /** dây đai rời khỏi hông khi Thầy Bảy dùng chiêu siết đai */
+  /** dây quấn của Cô Mây và sao bay quanh đầu người chóng mặt */
+  private lasso(sim: Sim, time: number) {
+    const C = WHIRL, S = THREE.MathUtils.smoothstep, m = MOVES.whirl;
+    sim.f.forEach((f, i) => {
+      const d = this.dizzies[i]; if (!d.root.parent) this.scene.add(d.root); d.root.visible = f.state === 'hit' && f.dizzy > 0;
+      if (d.root.visible) { this.rigs[i].neck(this.v1, 0.7); d.update(this.v1, time, Math.min(1, f.t / 6, (f.dizzy - f.t) / 8)); }
+      const rig = this.rigs[i], foe = this.rigs[1 - i], on = !!rig.rope?.cut && rig.root.visible;
+      if (on && !this.lassos[i]) { const n = this.lassos[i] = new Lasso(rig.rope!.mesh.material); this.scene.add(n.mesh); }
+      const o = this.lassos[i]; if (!o) return; o.mesh.visible = on; if (!on) return; o.mesh.material = rig.rope!.mesh.material;
+      const hit = f.state === 'throwing', r = this.v1; rig.tip('rh', r, this.v3);
+      const sx = Math.sin(f.face), cz = Math.cos(f.face), far = hit ? 0 : S(f.t, m.startup * 0.6, m.startup) * (1 - S(f.t, m.startup + 2, m.startup + 10)), back = hit ? S(f.t, C.out, C.out + 12) : 1, u = hit ? S(f.t, C.wrap - 4, C.tight) * (1 - back) : 0;
+      // chưa quấn (hoặc đã tuột ra) thì đuôi dây rủ dưới tay phải; quăng thì bung thành vòng về phía đối thủ
+      const loose = (h: number, a: number, out: THREE.Vector3) => out.set(r.x + sx * (0.04 + far * 0.7) + Math.sin(a) * 0.12 * far * cz, r.y - 0.25 - (1 - h) * (1 - far) * 2.6 + far * 0.2 + Math.cos(a) * 0.06 * far, r.z + cz * (0.04 + far * 0.7) - Math.sin(a) * 0.12 * far * sx);
+      const p = this.v2;
+      o.draw(rig.grip, r, (h, a, out) => { loose(h, a, out); if (back >= 1) return out; p.copy(out); foe.coil(h, a, out); return out.lerp(p, back); }, Math.max(hit ? 0.12 : 0.25, u), hit ? (1 - S(f.t, C.tight - 4, C.tight)) + back * 0.5 : 0.4 * far, time);
+    });
+  }
+
   private belt(sim: Sim, time: number) {
     sim.f.forEach((f, i) => {
       const b = this.belts[i].mesh, rig = this.rigs[i], M = MOVES.choke, hit = f.state === 'throwing';
