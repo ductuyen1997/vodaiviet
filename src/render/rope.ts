@@ -2,13 +2,16 @@
 import * as THREE from 'three';
 import { tex } from './textures';
 
-const TOP = 9.5, N = 26, SIDES = 9, R = 0.019;
+const TOP = 9.5, N = 26, SIDES = 9;
+export const R = 0.019;
 const UPV = new THREE.Vector3(0, 1, 0), t = new THREE.Vector3(), u = new THREE.Vector3(), w = new THREE.Vector3(), p = new THREE.Vector3();
 
 export class Rope {
   readonly mesh: THREE.Mesh;
   /** chỗ buộc dây trên cao; lúc lấy đà thì View ghim lại một chỗ */
   pin: { x: number; z: number } | null = null;
+  /** chỉ vẽ từ trên cao tới tay nắm: phần dưới đang quấn đối thủ */
+  cut = false;
   private top = new THREE.Vector3(0, TOP, 0);
   private pts = [0, 1, 2, 3, 4].map(i => new THREE.Vector3(0, 2 - i * 0.4, 0));
   private curve = new THREE.CatmullRomCurve3(this.pts, false, 'centripetal');
@@ -36,6 +39,7 @@ export class Rope {
     this.top.x += (a.x - this.top.x) * e; this.top.z += (a.z - this.top.z) * e;
     this.held = on ? Math.min(1, this.held + k / 9) : Math.max(0, this.held - k / 12);
     this.pts.forEach((q, i) => {
+      if (this.cut) { q.copy(path[0]); return; }
       const s = Math.sin(clock * 0.05 + i * 0.35) * 0.05 * i;
       p.set(this.top.x + s, 2.4 - i * 0.55, this.top.z + s * 0.6).lerp(path[i], this.held);
       // đang bám thì dính sát tay; đoạn đuôi và lúc thả thì đung đưa trễ lại
@@ -48,7 +52,7 @@ export class Rope {
       if (i) len += now.distanceTo(was); was.copy(now);
       u.crossVectors(t, Math.abs(t.y) > 0.95 ? w.set(1, 0, 0) : UPV).normalize(); w.crossVectors(t, u);
       for (let j = 0; j <= SIDES; j++) {
-        const an = (j / SIDES) * Math.PI * 2, n = i * (SIDES + 1) + j, cs = Math.cos(an), sn = Math.sin(an), r = i === N ? 0.004 : i === N - 1 ? R * 1.5 : R;
+        const an = (j / SIDES) * Math.PI * 2, n = i * (SIDES + 1) + j, cs = Math.cos(an), sn = Math.sin(an), r = this.cut ? R : i === N ? 0.004 : i === N - 1 ? R * 1.5 : R;
         p.copy(u).multiplyScalar(cs).addScaledVector(w, sn); this.nor.setXYZ(n, p.x, p.y, p.z); this.pos.setXYZ(n, now.x + p.x * r, now.y + p.y * r, now.z + p.z * r); this.uv.setXY(n, j / SIDES, (len - L) * 7);
       }
     }
