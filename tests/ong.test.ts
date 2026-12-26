@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { AI } from '../src/sim/ai';
-import type { CharId } from '../src/sim/chars';
+import { poseFor } from '../src/render/poses';
+import { CHAR_IDS, type CharId } from '../src/sim/chars';
 import { MOVES, type MoveId } from '../src/sim/moves';
-import { LASH, MAX_HP, MOB, NO_INPUT, POWER, RING, setOf, Sim, type Input } from '../src/sim/sim';
+import { HULK, LASH, MAX_HP, MOB, NO_INPUT, POWER, RING, setOf, Sim, type Input } from '../src/sim/sim';
 
 const I = (o: Partial<Input> = {}): Input => ({ ...NO_INPUT, ...o });
 const S = { p: true, k: true }, X = { p: true, k: true, g: true };
@@ -129,4 +130,40 @@ describe('Thầy Ông Nội', () => {
     console.log(`Ông Nội thắng ${foe} ${won}/${n}`);
     expect(won / n).toBeGreaterThan(0.35); expect(won / n).toBeLessThan(0.65);
   }, 20000);
+});
+
+describe('Thầy Ông Nội cởi áo gồng bóp cổ', () => {
+  const PG = { p: true, g: true }, KICK = { k: true, g: true };
+  const go = (gap: number, foe: (s: Sim) => Partial<Input> = () => ({}), who: CharId = 'lam') => { const s = vs(gap, who); run(s, 2, PG); let held = 0, high = 0; for (let i = 0; i < 420 && s.phase === 'fight'; i++) { run(s, 1, {}, foe(s)); if (s.f[1].state === 'thrown') { held++; high = Math.max(high, s.f[1].y); } expect(Object.values(poseFor(s.f[0], i, s.f[1])).flat().concat(Object.values(poseFor(s.f[1], i, s.f[0])).flat()).every(Number.isFinite)).toBe(true); } return { s, held, high }; };
+  it('tốn đúng 30% năng lượng, nhấc bổng rồi quẳng đi, xong nằm lại võng', () => {
+    for (const gap of [0.9, 1.5, 2.6]) { const { s, held, high } = go(gap); expect(s.last?.move, `cách ${gap}`).toBe('hulk'); expect(s.f[1].hp).toBe(MAX_HP - MOVES.hulk.damage); expect(s.last?.damage).toBe(MOVES.hulk.damage); expect(held).toBeGreaterThan(60); expect(high).toBeCloseTo(HULK.high, 1); expect(s.f[0].power).toBeCloseTo(POWER.max * 0.7, 5); expect(s.f[0].afoot).toBe(false); expect(s.carts[0]).toBe(null); expect(s.f.every(f => s.isNeutral(f))).toBe(true); }
+  });
+  it('thiếu năng lượng thì vật thường, không trừ; lùi + P+G luôn là vật thường', () => {
+    const s = vs(0.9); s.f[0].power = HULK.cost - 1; run(s, 2, PG); expect(s.f[0].move).toBe('throwF'); expect(s.f[0].power).toBeGreaterThanOrEqual(HULK.cost - 1);
+    const b = vs(0.9); run(b, 2, { ...PG, l: true }); expect(b.f[0].move).toBe('throwB'); expect(b.f[0].power).toBe(POWER.max);
+    const x = vs(2); run(x, 2, PG); run(x, 2, X); run(x, 3); expect(x.f[0].state).toBe('call');
+  });
+  it('ngồi hoặc lùi ra thì thoát, đứng thủ thì không; đang gồng thì ăn đòn không khựng', () => {
+    expect(go(1.5, () => ({ d: true })).s.f[1].hp).toBe(MAX_HP); expect(go(2.6, () => ({ r: true })).s.f[1].hp).toBe(MAX_HP); expect(go(1.5, () => ({ g: true })).s.f[1].hp).toBe(MAX_HP - MOVES.hulk.damage);
+    const s = vs(1.6); run(s, 2, PG); run(s, 20); s.f[1].x = s.f[0].x + 1; run(s, 2, {}, { p: true }); run(s, 14); expect(s.f[0].move).not.toBe('hulk'); expect(s.f[0].power).toBeLessThan(POWER.max); run(s, 120); expect(s.f[0].afoot).toBe(false);
+    const t = vs(1.8); run(t, 2, PG); run(t, 46); t.f[1].x = t.f[0].x + 1; run(t, 2, {}, { p: true }); run(t, 16); expect(t.f[0].hp).toBeLessThan(MAX_HP); expect(t.f[0].move).toBe('hulk'); run(t, 330); expect(t.f[1].hp).toBe(MAX_HP - MOVES.hulk.damage);
+  });
+  it('đang đi bộ (võng nằm chỗ khác) vẫn dùng được, xong vẫn đi bộ', () => {
+    const s = vs(3); s.f[1].z = 2.4; run(s, 2, KICK); run(s, 160); expect(s.f[0].afoot).toBe(true); expect(s.carts[0]?.phase).toBe('rest');
+    s.f[1].x = s.f[0].x + 1.4; s.f[1].z = s.f[0].z; run(s, 20); run(s, 2, PG); run(s, 340); expect(s.last?.move).toBe('hulk'); expect(s.last?.damage).toBe(MOVES.hulk.damage - HULK.bare); expect(s.f[0].afoot).toBe(true); expect(s.carts[0]?.phase).toBe('rest');
+  });
+  it('quẳng xong vác võng tới đập: đối thủ bấm gì cũng chưa dậy kịp, đập xong mới dậy', () => {
+    for (const foe of [{}, { g: true }, { u: true }, { p: true }] as Partial<Input>[]) {
+      const s = vs(1.4); run(s, 2, PG); let slam = false; const seen = new Set<string>();
+      for (let i = 0; i < 420 && s.phase === 'fight'; i++) { run(s, 1, {}, i % 2 && s.f[0].state === 'throwing' ? foe : {}); const [a, o] = s.f; if (a.state === 'throwing' && a.t > HULK.toss && a.t < HULK.slam) expect(['air', 'down']).toContain(o.state); for (const e of s.events) if (e.type === 'buff') { seen.add(e.what); if (e.what === 'bash') { slam = true; expect(s.dist()).toBeLessThan(HULK.reach + 0.15); } } }
+      expect(slam).toBe(true); expect([...seen]).toEqual(['rip', 'flex', 'toss', 'heave', 'bash']); run(s, 90); expect(s.f[0].afoot).toBe(false); expect(s.f.every(f => s.isNeutral(f))).toBe(true);
+    }
+    // sau cú đập, đối thủ bấm bật dậy sớm nhất cũng không đứng lên trước khi ông nằm lại xong
+    const w = vs(1.4); run(w, 2, PG); while (w.f[0].t < HULK.slam || w.f[0].state !== 'throwing') run(w, 1); while (w.f[0].state === 'throwing') run(w, 1, {}, { g: true }); expect(['down', 'getup']).toContain(w.f[1].state);
+  });
+  it('ai cũng bóp được; chỉ gục lúc bị quẳng; sát mép không kẹt', () => {
+    for (const who of CHAR_IDS) expect(go(1.4, undefined, who).s.f[1].hp, who).toBe(MAX_HP - MOVES.hulk.damage);
+    const k = vs(1.3); k.f[1].hp = 5; run(k, 2, PG); while (k.phase === 'fight') run(k, 1); expect(k.overReason).toBe('ko'); expect(k.f[0].t).toBe(HULK.slam); expect(k.f[1].state).toBe('down');
+    for (const [x, z] of [[-4.9, 0], [4.2, 0], [0, 4.9], [-4.9, -4.9]]) { const s = vs(1.4); s.f.forEach((f, i) => { f.x = Math.max(-RING, Math.min(RING, x + (i ? 0.7 : -0.7))); f.z = z; }); run(s, 2, PG); for (let i = 0; i < 400 && s.phase === 'fight'; i++) run(s, 1); expect(s.last?.move).toBe('hulk'); if (s.phase === 'fight') { expect(s.f.every(f => s.isNeutral(f))).toBe(true); expect(s.f[0].afoot).toBe(false); } else expect(s.overReason).toBe('ringout'); }
+  });
 });

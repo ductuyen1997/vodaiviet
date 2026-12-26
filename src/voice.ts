@@ -7,13 +7,14 @@ const FILES = import.meta.glob<string>('./voice/*.m4a', { eager: true, query: '?
 export type Speaker = keyof typeof LINES;
 export interface Cue { who: Speaker; key: string; /** bên nào nói; null là trọng tài */ side: 0 | 1 | null; delay?: number; /** tiếng la, nhường lời thoại */ grunt?: boolean }
 /** ai đi cùng nhân vật nào lên sàn */
-const FRIENDS: Partial<Record<CharId, Speaker>> = { bay: 'dode', ong: 'sude', kha: 'de', dev: 'robo' };
+const FRIENDS: Partial<Record<CharId, Speaker>> = { bay: 'dode', ong: 'sude', kha: 'de', dev: 'robo', hoi: 'quan' };
 
-/** từ sự kiện trong trận ra câu nói; dice() cho 0..1 để tiếng la không lặp đều đều */
-export function cues(sim: Sim, dice: () => number = Math.random): Cue[] {
+/** royal: đánh ở Cung điện, người xử là vua nên lời thưa đổi thành bẩm vua.
+ * từ sự kiện trong trận ra câu nói; dice() cho 0..1 để tiếng la không lặp đều đều */
+export function cues(sim: Sim, dice: () => number = Math.random, royal = false): Cue[] {
   const out: Cue[] = [], id = (s: 0 | 1) => sim.f[s].char, over = sim.events.some(e => e.type === 'over');
   const line = (side: 0 | 1, key: string, delay = 0) => { if (key in LINES[id(side)]) out.push({ who: id(side), key, side, delay }); };
-  const friend = (side: 0 | 1, key: string) => out.push({ who: FRIENDS[id(side)]!, key, side });
+  const friend = (side: 0 | 1, key: string) => { const who = FRIENDS[id(side)]!; out.push({ who: royal && who === 'quan' ? 'vua' : who, key, side }); };
   const grunt = (side: 0 | 1, kind: 'atk' | 'hurt', odds: number) => { if (dice() < odds) out.push({ who: id(side), key: kind + (dice() < 0.5 ? 1 : 2), side, grunt: true }); };
   const mc = (key: string, delay = 0) => { if (key in LINES.mc) out.push({ who: 'mc', key, side: null, delay }); };
   for (const e of sim.events) {
@@ -27,6 +28,7 @@ export function cues(sim: Sim, dice: () => number = Math.random): Cue[] {
       if (f.move === 'mob') friend(e.who, 'beat');
       else if (f.move !== 'hurl') line(e.who, f.move === set.S ? 'S' : 'X'); // phóng dao thì đã hô lúc ném
     }
+    else if (e.type === 'court') { if (e.what === 'enter') friend(e.who, 'yes'); else if (e.what === 'verdict') friend(e.who, 'verdict'); else line(e.who, royal && (e.what === 'call' || e.what === 'plead') ? `${e.what}V` : e.what); }
     else if (e.type === 'squad' || e.type === 'crew' || e.type === 'mob' || e.type === 'bot' || e.type === 'swoop') {
       if (e.what === 'call' || (e.type === 'mob' || e.type === 'swoop') && e.what === 'miss') line(e.who, e.what); else if (e.what === 'enter') friend(e.who, 'yes');
       else if (e.type === 'mob' && e.what === 'rush') line(e.who, 'X');
@@ -35,7 +37,12 @@ export function cues(sim: Sim, dice: () => number = Math.random): Cue[] {
     else if (e.type === 'zap') { if (e.what === 'jolt') line(e.who, 'jolt'); }
     else if (e.type === 'bike') { if (e.what === 'whistle') line(e.who, 'call', 0.65); else if (e.what === 'go') line(e.who, 'go'); }
     else if (e.type === 'swing') { const s = sim.f.findIndex(f => f.state === 'attack'); if (s >= 0) grunt(s as 0 | 1, 'atk', e.heavy ? 0.45 : 0.12); }
-    else if (e.type === 'hoist') { if (e.what === 'grab' && sim.f[e.who].move === 'legbar') line(e.who, 'atk2'); }
+    else if (e.type === 'hoist') { if (e.what === 'grab' && sim.f[e.who].move === 'legbar') line(e.who, 'atk2'); else if (e.what === 'grab' && sim.f[e.who].move === 'baH') line(e.who, 'hook'); }
+    else if (e.type === 'ddos') { if (e.what === 'type') line(e.who, 'ddos'); }
+    else if (e.type === 'coffee') { if (e.what !== 'stain') line(e.who, e.what === 'offer' ? 'coffee' : 'toss'); }
+    else if (e.type === 'orb') { if (e.what === 'charge') line(e.who, 'orb'); }
+    else if (e.type === 'hatch') { if (e.what === 'pull') line(e.who, 'cable'); }
+    else if (e.type === 'buff') { if (e.what !== 'rip' && e.what !== 'bash') line(e.who, e.what); }
     else if (e.type === 'lock') { if (e.what === 'snap') grunt((1 - e.who) as 0 | 1, 'hurt', 1); }
     else if (e.type === 'cane') { if (e.what === 'whack') grunt((1 - e.who) as 0 | 1, 'hurt', e.last ? 1 : 0.6); }
     else if (e.type === 'hit' && sim.last) {
@@ -96,7 +103,7 @@ export class Voices {
     return b;
   }
   /** tải trước giọng của trọng tài, hai võ sĩ và người đi cùng */
-  prepare(ids: CharId[]) { for (const w of new Set<Speaker>(['mc', ...ids, ...ids.flatMap(i => FRIENDS[i] ?? [])])) for (const k in LINES[w]) void this.load(w, k); }
+  prepare(ids: CharId[]) { for (const w of new Set<Speaker>(['mc', ...ids, ...ids.flatMap(i => FRIENDS[i] ?? []), ...(ids.includes('hoi') ? ['vua' as const] : [])])) for (const k in LINES[w]) void this.load(w, k); }
 
   /** twin: hai bên cùng một nhân vật thì người thứ hai trầm hơn chút */
   async say(cue: Cue, twin = false) {
@@ -111,7 +118,8 @@ export class Voices {
     if (!job) return;
     const { cue, buf, rate } = job, src = this.ctx.createBufferSource(), gain = this.ctx.createGain(), pan = this.ctx.createStereoPanner(), len = buf.duration / rate;
     src.buffer = buf; src.playbackRate.value = rate;
-    gain.gain.value = cue.grunt ? 0.75 : 1; pan.pan.value = cue.side === null ? 0 : cue.side ? 0.35 : -0.35;
+    gain.gain.value = cue.grunt ? 0.75 : cue.key === 'cable' ? 1.45 : 1; // câu dí điện phải át được tiếng giật
+    pan.pan.value = cue.side === null ? 0 : cue.side ? 0.35 : -0.35;
     src.connect(gain).connect(pan).connect(this.bus); src.start();
     this.now = { gain, src }; this.floor.took(job, t, len); if (!cue.grunt) this.talk = t + len;
     this.spoken.push({ name: `${cue.who}-${cue.key}`, from: t, to: t + len }); if (this.spoken.length > 60) this.spoken.shift();

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import LINES from '../src/lines.json';
 import { AI } from '../src/sim/ai';
 import { CHAR_IDS, CHARS } from '../src/sim/chars';
-import { Sim } from '../src/sim/sim';
+import { NO_INPUT, POWER, Sim } from '../src/sim/sim';
 import { cues, Floor, type Cue } from '../src/voice';
 
 const files = Object.keys(import.meta.glob('../src/voice/*.m4a')).map(f => f.replace(/^.*\/|\.m4a$/g, '')).sort();
@@ -23,6 +23,13 @@ describe('giọng nói', () => {
     for (const k of ['atk1', 'hurt1', 'win']) expect(said).toContain(`${id}-${k}`);
     expect(said).toContain('mc-fight');
   }, 20000);
+  it('phiên tòa: ở Cung điện thì bẩm vua và vua trả lời, sân khác thì bẩm phán quan', () => {
+    for (const royal of [false, true]) {
+      const s = new Sim(false, ['hoi', 'lam']), none = { ...NO_INPUT }, said: string[] = []; while (s.phase !== 'fight') s.step(none, none); s.f[0].power = POWER.max;
+      for (let i = 0; i < 280; i++) { s.step(i < 2 ? { ...none, p: true, k: true, g: true } : none, none); if (s.events.some(e => e.type === 'court')) said.push(...cues(s, () => 1, royal).map(c => `${c.who}-${c.key}`)); }
+      expect(said).toEqual(royal ? ['hoi-callV', 'vua-yes', 'hoi-pleadV', 'vua-verdict'] : ['hoi-call', 'quan-yes', 'hoi-plead', 'quan-verdict']); for (const n of said) expect(names).toContain(n);
+    }
+  });
   it('không bao giờ hai người nói cùng lúc, kể cả khi mọi người tranh nhau', () => {
     let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     for (let g = 0; g < 8; g++) {

@@ -20,7 +20,7 @@ export function loft(rings: Ring[], sides = 20) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.setIndex(idx); g.computeVertexNormals();
+  g.setIndex(idx); g.computeVertexNormals(); g.userData.sides = sides;
   // hai mép khép lại ở phía sau phải chung pháp tuyến
   const n = g.attributes.normal, v = new THREE.Vector3(), w = new THREE.Vector3();
   for (let j = 0; j < rings.length; j++) {

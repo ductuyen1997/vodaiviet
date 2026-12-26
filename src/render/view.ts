@@ -1,18 +1,24 @@
 /** Dựng cảnh, camera bám hai võ sĩ, tia lửa và bụi. Chỉ đọc trạng thái trận đấu, không sửa. */
 import * as THREE from 'three';
-import { HOIST, HORSE, LASH, SWOOP, ARMBAR, LEGBAR, POUND, BOT, MOB, CHOKE, CLIMB, CLINCH, CREW, GARLIC, RNC, SCISSOR, SPEAR, SQUAD, ZAP, ZEN, type Sim } from '../sim/sim';
+import { CABLE, COFFEE, DDOS, ORB, HOIST, HOOK, HULK, HORSE, LASH, SWOOP, ARMBAR, LEGBAR, POUND, BOT, MOB, COURT, CHOKE, CLIMB, CLINCH, CREW, GARLIC, RNC, SCISSOR, SPEAR, SQUAD, ZAP, ZEN, type Sim } from '../sim/sim';
 import { CHARS, type CharId } from '../sim/chars';
 import { Rig, type Look } from './rig';
 import { PLACES, type PlaceId } from './places';
 import type { Stage } from './stage';
-import { MOVES, type MoveId } from '../sim/moves';
+import { MOVES, total, type MoveId } from '../sim/moves';
 import { Post } from './post';
 import { BikeModel } from './bike';
 import { Aura, GOLD } from './aura';
 import { Bolts } from './bolts';
+import { Cable } from './cable';
+import { VISAGE } from './visage';
+import { Orb } from './orb';
+import { Coffee } from './coffee';
+import { Lag } from './lag';
 import { Belt } from './belt';
-import { brawler, disciple, henchman } from './poses';
+import { heaving, brawler, disciple, henchman, judging, warding } from './poses';
 import { Robot, Terminal } from './robot';
+import { buildTablet } from './court';
 import { buildBottle, buildGarlic } from './props';
 import { puff, star, tex } from './textures';
 
@@ -51,23 +57,31 @@ const LOOKS: Record<CharId, [Look, Look]> = {
     { suit: '#e8e4da', trim: '#222222', belt: '#b3271d', badge: '#f0c030', skin: '#e0b28a', hair: '#1a1412', bun: false, nerd: true, street: { tee: '#7a2036', ink: '#ffe08a', jeans: '#2a2d35', top: '#3a261c', unarmed: true, print: ['SUDO', 'MÁY TÔI VẪN CHẠY'], chain: '#3aa0ff' } },
   ],
   may: [
-    { suit: '#d3244f', trim: '#f0c030', belt: '#f0c030', badge: '#f0c030', skin: '#e6b792', hair: '#2a1712', bun: true, circus: { dress: '#d3244f', trim: '#f2c23a', tights: '#f3d9cf' } },
-    { suit: '#1f8f8a', trim: '#e9edf2', belt: '#e9edf2', badge: '#f0c030', skin: '#e6b792', hair: '#5a2f1c', bun: true, circus: { dress: '#1f8f8a', trim: '#e6ebf2', tights: '#cfe0ea' } },
+    { suit: '#d8231f', trim: '#f0c030', belt: '#f0c030', badge: '#f0c030', skin: '#f0cbb0', hair: '#141824', bun: true, circus: { dress: '#d8231f', trim: '#f2c23a', iris: '#c8202a' } },
+    { suit: '#1c7f9c', trim: '#e9edf2', belt: '#e9edf2', badge: '#f0c030', skin: '#f0cbb0', hair: '#1d1626', bun: true, circus: { dress: '#1c7f9c', trim: '#e6ebf2', iris: '#1f7fb4' } },
   ],
   hip: [
     { suit: '#f0a81e', trim: '#222222', belt: '#b3271d', badge: '#f0c030', skin: '#c08a5e', hair: '#17110e', bun: false, hiphop: '#d8362a', street: { tee: '#f0a81e', ink: '#1d1c22', jeans: '#2f5f8f', top: '#17110e', unarmed: true, print: ['HIP HOP', 'TRỒNG CHUỐI'], chain: '#f0bb3c' } },
     { suit: '#7a3fc0', trim: '#222222', belt: '#b3271d', badge: '#f0c030', skin: '#c08a5e', hair: '#17110e', bun: false, hiphop: '#38c6a0', street: { tee: '#7a3fc0', ink: '#f4f0e4', jeans: '#c9b48a', top: '#17110e', unarmed: true, print: ['HIP HOP', 'TRỒNG CHUỐI'], chain: '#dfe3e8' } },
   ],
+  hoi: [
+    { suit: '#3b1d5e', trim: '#e6b442', belt: '#e6b442', badge: '#f0c030', skin: '#d9a57c', hair: '#1a1412', bun: false, plain: true, council: true, pants: '#efeadd' },
+    { suit: '#0f4a45', trim: '#e6b442', belt: '#e6b442', badge: '#f0c030', skin: '#d9a57c', hair: '#8d8780', bun: false, plain: true, council: true, pants: '#efeadd' },
+  ],
 };
+for (const id of Object.keys(LOOKS) as CharId[]) for (const l of LOOKS[id]) l.visage = VISAGE[id];
+/** phán quan và hai lính lệ của Ông Hội Đồng */
+const JUDGE: Look = { suit: '#5c1220', trim: '#e6b442', belt: '#e6b442', badge: '#f0c030', skin: '#d6a47c', hair: '#1c1614', bun: false, judge: true, pants: '#1d1a22', visage: VISAGE.quan };
+const WARDS: Look[] = [['LÍNH', '#c98f66'], ['LỆ', '#d6a078']].map(([n, skin]) => ({ suit: '#24507a', trim: '#b5231a', belt: '#b5231a', badge: '#f0c030', skin, hair: '#17110e', bun: false, guard: true, visage: n === 'LỆ' ? VISAGE.linh2 : VISAGE.linh1, back: ['LÍNH LỆ', n === 'LỆ' ? 'HAI' : 'MỘT'] as [string, string] }));
 /** bốn chú tiểu của Thầy Ông Nội */
-const JUNIORS: Look[] = [['MỘT', '#e0ab80'], ['HAI', '#e8b88e'], ['BA', '#cf9468'], ['TƯ', '#dca57a']].map(([n, skin]) => ({ suit: '#d9a320', trim: '#8a4a16', belt: '#6b3514', badge: '#f0c030', skin, hair: '#17110e', bun: false, novice: true, back: ['CHÚ TIỂU', n] as [string, string] }));
+const JUNIORS: Look[] = [['MỘT', '#e0ab80'], ['HAI', '#e8b88e'], ['BA', '#cf9468'], ['TƯ', '#dca57a']].map(([n, skin]) => ({ suit: '#d9a320', trim: '#8a4a16', belt: '#6b3514', badge: '#f0c030', skin, hair: '#17110e', bun: false, novice: true, visage: VISAGE.tieu, back: ['CHÚ TIỂU', n] as [string, string] }));
 /** đệ của Khá Bảnh */
-const HENCHMAN: Look = { suit: '#1c1c20', trim: '#222222', belt: '#b3271d', badge: '#f0c030', skin: '#c98f68', hair: '#1a1210', bun: false, street: { tee: '#1f2126', ink: '#f2c12e', jeans: '#5b7ba6', top: '#c9682c', unarmed: true, print: ['ĐỆ', 'CÓ EM ĐÂY ANH'] } };
+const HENCHMAN: Look = { suit: '#1c1c20', trim: '#222222', belt: '#b3271d', badge: '#f0c030', skin: '#c98f68', hair: '#1a1210', bun: false, street: { tee: '#1f2126', ink: '#f2c12e', jeans: '#5b7ba6', top: '#c9682c', unarmed: true, print: ['ĐỆ', 'CÓ EM ĐÂY ANH'] }, visage: VISAGE.de };
 
 /** hai đồ đệ của Thầy Bảy */
 const PUPILS: [Look, Look] = [
-  { suit: '#e7b23c', trim: '#7a1515', belt: '#2a1a14', badge: '#f4ead0', skin: '#d6a078', hair: '#17110e', bun: false, palm: true, back: ['ĐỒ ĐỆ', 'MỘT'] },
-  { suit: '#e7b23c', trim: '#7a1515', belt: '#2a1a14', badge: '#f4ead0', skin: '#e2ad86', hair: '#20140e', bun: true, palm: true, back: ['ĐỒ ĐỆ', 'HAI'] },
+  { suit: '#e7b23c', trim: '#7a1515', belt: '#2a1a14', badge: '#f4ead0', skin: '#d6a078', hair: '#17110e', bun: false, palm: true, back: ['ĐỒ ĐỆ', 'MỘT'], visage: VISAGE.tro1 },
+  { suit: '#e7b23c', trim: '#7a1515', belt: '#2a1a14', badge: '#f4ead0', skin: '#e2ad86', hair: '#20140e', bun: true, palm: true, back: ['ĐỒ ĐỆ', 'HAI'], visage: VISAGE.tro2 },
 ];
 
 export type Quality = 0 | 1 | 2;
@@ -77,7 +91,8 @@ const LIMB: Record<MoveId, 'lh' | 'rh' | 'lf' | 'rf' | 'wp'> = {
   sweep: 'rf', flyK: 'lf', groundP: 'rh', throwF: 'rh', throwB: 'rh', gnp: 'rh', scissor: 'lf', shinK: 'lf',
   thrust: 'wp', slash: 'wp', chop: 'wp', lunge: 'wp', poke: 'wp', poleUp: 'wp', poleSpin: 'wp', poleSweep: 'wp', rush: 'wp', hurl: 'rh', ride: 'wp', stomp: 'rf',
   palm: 'lh', palm2: 'rh', twinPalm: 'rh', qi: 'rh', zap: 'rh', choke: 'rh', roundK: 'rf', lowK: 'rf', teep: 'lf', faceK: 'rf', backElbow: 'rh', clinch: 'rh', climb: 'rh', fanSlap: 'rh', garlic: 'rh', fan: 'rh', armbar: 'rh', legbar: 'rh', rnc: 'rh',
-  cane1: 'wp', cane2: 'wp', cane3: 'wp', caneT: 'wp', caneL: 'wp', caneU: 'wp', caneS: 'wp', caneG: 'wp', spinB: 'wp', lash: 'wp', mob: 'wp', swingK: 'lf', hopK: 'lf', ramK: 'lf', cotK: 'rf',
+  cane1: 'wp', cane2: 'wp', cane3: 'wp', caneT: 'wp', caneL: 'wp', caneU: 'wp', caneS: 'wp', caneG: 'wp', spinB: 'wp', lash: 'wp', mob: 'wp',
+  ba1: 'wp', ba2: 'wp', ba3: 'wp', baT: 'wp', baL: 'wp', baU: 'wp', baB: 'wp', baG: 'wp', baH: 'wp', hulk: 'rh', cable: 'rh', orb: 'rh', coffee: 'rh', ddos: 'rh', baS: 'wp', toa: 'wp', swingK: 'lf', hopK: 'lf', ramK: 'lf', cotK: 'rf',
   key1: 'wp', key2: 'wp', key3: 'wp', keyT: 'wp', keyL: 'wp', keyU: 'wp', keyB: 'wp', keyG: 'wp', keyS: 'wp', bot: 'wp',
   toe1: 'rf', toe2: 'lf', toe3: 'lf', toeT: 'lf', toeL: 'rf', toeU: 'rf', toeK: 'rf', toeJ: 'rf', toeS: 'rf', toeF: 'rf', toeB: 'rf', toeG: 'lf', toeX: 'lf', toeH: 'lf', swoop: 'lf',
   hip1: 'rf', hip2: 'lf', hip3: 'lf', hipT: 'rf', hipL: 'rf', hipU: 'rf', hipK: 'rf', hipJ: 'rf', hipS: 'rf', hipF: 'lf', hipB: 'rf', hipG: 'lf', headS: 'lf', horse: 'rf',
@@ -137,6 +152,10 @@ export class View {
 
   private sprites: { s: THREE.Sprite; hot: boolean; life: number; max: number; size: number; vx: number; vz: number; vy: number }[] = [];
   private bolts = new Bolts();
+  private wires = [new Cable(), new Cable()];
+  private balls = [new Orb(), new Orb()];
+  private cups = [new Coffee(), new Coffee()];
+  private lags = [new Lag(), new Lag()];
   private glow = new THREE.PointLight(0x86b8ff, 0, 12, 1.4);
   private belts = [new Belt(), new Belt()];
   private stuck = [buildGarlic(), buildGarlic()];
@@ -181,7 +200,7 @@ export class View {
       const hot = i < 6, s = new THREE.Sprite(new THREE.SpriteMaterial({ map: hot ? flash : smoke, transparent: true, depthWrite: false, blending: hot ? THREE.AdditiveBlending : THREE.NormalBlending }));
       s.visible = false; this.scene.add(s); this.sprites.push({ s, hot, life: 0, max: 1, size: 1, vx: 0, vz: 0, vy: 0 });
     }
-    this.scene.add(this.bolts.mesh, this.glow, this.belts[0].mesh, this.belts[1].mesh, ...this.stuck, ...this.halos, this.dive, ...[...this.auras, ...this.calm].map(u => u.group)); this.dive.visible = false;
+    this.scene.add(this.bolts.mesh, this.wires[0].root, this.wires[1].root, this.balls[0].root, this.balls[1].root, this.cups[0].root, this.cups[1].root, this.lags[0].root, this.lags[1].root, this.glow, this.belts[0].mesh, this.belts[1].mesh, ...this.stuck, ...this.halos, this.dive, ...[...this.auras, ...this.calm].map(u => u.group)); this.dive.visible = false;
     for (const h of this.halos) h.visible = false;
     for (const g of this.stuck) { g.visible = false; g.scale.setScalar(0.68); }
     this.trails.forEach(t => this.scene.add(t.mesh));
@@ -244,6 +263,10 @@ export class View {
     if (!this.juniors && (a === 'ong' || b === 'ong')) {
       this.juniors = JUNIORS.map(l => new Rig(l)); for (const r of this.juniors) this.scene.add(r.root);
       this.draw(); for (const r of this.juniors) r.root.visible = false;
+    }
+    if (!this.bench && (a === 'hoi' || b === 'hoi')) {
+      const judge = new Rig(JUDGE), wards = WARDS.map(l => new Rig(l)), tablet = buildTablet(), all = [judge.root, ...wards.map(w => w.root), tablet];
+      this.bench = { judge, wards, tablet }; this.scene.add(...all); this.draw(); for (const o of all) o.visible = false;
     }
     if (!this.pupils && (a === 'bay' || b === 'bay')) {
       this.pupils = [new Rig(PUPILS[0]), new Rig(PUPILS[1])]; this.scene.add(this.pupils[0].root, this.pupils[1].root);
@@ -334,6 +357,20 @@ export class View {
         if (e.what === 'throw') { this.pulse(e.x, e.y, e.z, 0xf2c12e); this.stage.cheer(1.2); }
         else if (e.what === 'pick') this.pulse(e.x, 0.6, e.z, 0xf2c12e);
         else { this.burst(e.what === 'stick' ? 16 : 8, e.x, 0.08, e.z, 0xffc070, 2.6, 0.022, 6, 0.8); this.sprite(false, e.x, 0.14, e.z, 0.6, 0.6, 0xd9b78e); if (e.what === 'stick') this.shake = Math.max(this.shake, 0.04); }
+      } else if (e.type === 'ddos') {
+        if (e.what === 'cut') { this.pulse(e.x, e.y, e.z, 0x4dffc3); this.burst(30, e.x, e.y, e.z, 0x4dffc3, 3, 0.03, 2); this.flash[1 - e.who] = 1; this.shake = Math.max(this.shake, 0.06); this.stage.cheer(1.8); }
+        else if (e.what === 'send') this.pulse(e.x, e.y, e.z, 0x4dffc3); else if (e.what === 'back') this.burst(16, e.x, e.y, e.z, 0x9fe3ff, 2, 0.022, 3);
+      } else if (e.type === 'coffee') {
+        if (e.what === 'stain') { this.burst(26, e.x, e.y, e.z, 0x5a2f14, 2.6, 0.026, 7); this.stage.cheer(1.6); for (let i = 0; i < 7; i++) this.sprite(false, e.x, e.y, e.z, 0.3, 1.1, 0xffffff, (Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.5, 0.6); }
+      } else if (e.type === 'orb') {
+        if (e.what === 'born') { this.pulse(e.x, e.y, e.z, 0x9fd0ff); this.stage.cheer(1.2); }
+        else if (e.what === 'charge') this.pulse(e.x, 0.9, e.z, 0x9fd0ff);
+        else { this.burst(e.what === 'hit' ? 14 : 7, e.x, e.y, e.z, 0x9fd0ff, e.what === 'hit' ? 3.4 : 2, 0.026, 5); if (e.what === 'hit') { const v = 1 - e.who; this.soot[v] = Math.max(this.soot[v], 0.35); this.shake = Math.max(this.shake, 0.045); this.sprite(true, e.x, e.y, e.z, 0.8, 0.14, 0x8abfff); } }
+      } else if (e.type === 'hatch') {
+        this.sprite(false, e.x, 0.12, e.z, 0.5, 0.6, 0xb9a58c); if (e.what !== 'pull') this.shake = Math.max(this.shake, 0.03);
+      } else if (e.type === 'buff') {
+        this.stage.cheer(e.what === 'flex' || e.what === 'bash' ? 2 : 1.2);
+        if (e.what === 'bash') { this.flash[1 - e.who] = 1; this.shake = Math.max(this.shake, 0.13); this.burst(22, e.x, 0.15, e.z, 0xffc070, 4, 0.03, 6); for (let i = 0; i < 8; i++) this.sprite(false, e.x, 0.14, e.z, 0.7, 0.7, 0xd9b78e, Math.sin(i * 0.785) * 1.3, Math.cos(i * 0.785) * 1.3, 0.3); } if (e.what === 'flex') { this.pulse(e.x, 1.2, e.z, 0xffa040); this.shake = Math.max(this.shake, 0.05); }
       } else if (e.type === 'hoist') {
         this.pulse(e.x, e.y, e.z, 0xf2c12e); this.stage.cheer(e.what === 'toss' ? 1.6 : 0.7);
       } else if (e.type === 'cart') {
@@ -350,6 +387,8 @@ export class View {
       } else if (e.type === 'choke') {
         if (e.what === 'beat') { this.shake = Math.max(this.shake, 0.025); this.burst(4, e.x, e.y, e.z, 0xfff1c0, 1.6, 0.018, 3); }
         else this.stage.cheer(1.4);
+      } else if (e.type === 'court') {
+        if (e.what === 'enter') this.stage.cheer(2.2); else if (e.what === 'verdict') { this.stage.cheer(2.4); this.shake = Math.max(this.shake, 0.05); } else if (e.what === 'rush') this.stage.cheer(1.6); else if (e.what === 'lock') this.pulse(e.x, 0.9, e.z, 0xff8a3a); else if (e.what === 'call') this.stage.cheer(1.2);
       } else if (e.type === 'mob') {
         if (e.what === 'enter') this.stage.cheer(2.4); else if (e.what === 'rush') this.stage.cheer(1.6); else if (e.what === 'lock') this.pulse(e.x, 0.9, e.z, 0xff8a3a); else if (e.what === 'call') this.stage.cheer(1.2);
       } else if (e.type === 'crew') {
@@ -422,9 +461,14 @@ export class View {
     this.rigs.forEach((r, i) => { if (!r.cot) return; r.cot.view = sim.view; const q = sim.carts[i]; r.cot.parked = !!q;
       const cx = this.cam.position.x, cz = this.cam.position.z;
       r.cot.fade(q?.phase === 'rest' && sim.f.some(f => { const dx = f.x - cx, dz = f.z - cz, n = Math.hypot(dx, dz) || 1, u = ((q.x - cx) * dx + (q.z - cz) * dz) / n; return u < n - 0.35 && Math.abs((q.x - cx) * dz - (q.z - cz) * dx) / n < 1.15; }), dt);
-      if (q) r.cot.roll(q.x, q.z, q.h, sim.frame); });
+      const f = sim.f[i], g = q && f.state === 'throwing' && f.move === 'hulk' && f.bash ? heaving(f.t) : null;
+      if (g) r.cot.heave(f.x, f.z, f.face, g); else if (q) r.cot.roll(q.x, q.z, q.h, sim.frame); });
     this.mob(sim, sim.hitstop > 0 ? 0 : dt * 60 * speed);
+    this.trial(sim, sim.hitstop > 0 ? 0 : dt * 60 * speed);
     this.belt(sim, time);
+    sim.f.forEach((f, i) => { const o = sim.f[1 - i], on = f.move === 'ddos' && f.state === 'attack'; this.lags[i].update(on ? f.t - MOVES.ddos.startup : null, f, on && f.t >= MOVES.ddos.startup && !f.connected ? 7 : Math.min(7, sim.dist()), o, o.state === 'lag' ? DDOS.hold - o.t : 0, DDOS.hold, sim.frame, this.cam); });
+    this.serve(sim, sim.hitstop > 0 ? 0 : dt * 60 * speed);
+    this.wire(sim, sim.hitstop > 0 ? 0 : dt * 60 * speed);
     this.spears(sim, time);
     this.agony(sim);
     this.gang(sim, sim.hitstop > 0 ? 0 : dt * 60 * speed);
@@ -457,6 +501,12 @@ export class View {
     if (hr) { extra = (sim.onLeft(hr.id) ? 1 : -1) * 0.45 * Math.sin(Math.PI * Math.min(1, hr.t / HORSE.total)); want = 3.7 * narrow; fy = 0.88; height = 1.75; }
     const ho = sim.f.find(f => f.state === 'throwing' && f.move === 'toeH');
     if (ho && ho.t < HOIST.toss + 6) { extra = (sim.onLeft(ho.id) ? 1 : -1) * 0.3 * Math.sin(Math.PI * Math.min(1, ho.t / HOIST.total)); const up = THREE.MathUtils.smoothstep(ho.t, HOIST.grab, HOIST.up); want = (4 + up * 1.4) * narrow; fy = 1.05 + up * 0.65; height = 1.5 + up * 0.2; }
+    const hk = sim.f.find(f => f.state === 'throwing' && f.move === 'hulk' && f.t < HULK.toss);
+    if (hk) { const up = THREE.MathUtils.smoothstep(hk.t, 4, HULK.lift); want = (3.7 + up * 0.7) * narrow; fy = 1.05 + up * 0.42; height = 1.4 - up * 0.1; extra = (sim.onLeft(hk.id) ? 1 : -1) * 0.3 * up; }
+    const hb = sim.f.find(f => f.state === 'throwing' && f.move === 'hulk' && f.bash && f.t >= HULK.grab);
+    if (hb) { const up = THREE.MathUtils.smoothstep(hb.t, HULK.grab, HULK.shoulder) * (1 - THREE.MathUtils.smoothstep(hb.t, HULK.set, HULK.bashed)); want = Math.max(want, (3.8 + up * 2) * narrow); fy = 1.05 + up * 0.62; height = 1.5 + up * 0.1; }
+    const cb = sim.f.find(f => f.state === 'throwing' && f.move === 'cable');
+    if (cb) { extra = (sim.onLeft(cb.id) ? 1 : -1) * 0.3 * Math.sin(Math.PI * Math.min(1, cb.t / CABLE.total)); want = Math.max(want, 3.3 * narrow); fy = 1; height = 1.55; }
     const la = sim.f.find(f => f.state === 'throwing' && f.move === 'lash');
     if (la) { extra = (sim.onLeft(la.id) ? 1 : -1) * 0.38 * Math.sin(Math.PI * Math.min(1, la.t / LASH.total)); want = (la.t < LASH.last ? 3 : 3.6) * narrow; fy = 1.02; height = 1.6; }
     const gl = sim.f.find(f => f.state === 'throwing' && f.move === 'garlic');
@@ -473,6 +523,7 @@ export class View {
     if (sim.mob && (sim.mob.phase === 'rush' || sim.mob.phase === 'beat')) {
       const q = sim.mob, w = sim.f[q.owner], beat = q.phase === 'beat', u = beat ? 0.3 : 0.5; want = Math.max(4.6, gap * 0.9 + 2.4) * narrow; height = beat ? 1.9 : 2.1; fx = q.ax + (w.x - q.ax) * u; fz = q.az + (w.z - q.az) * u; fy = 0.9; if (beat) extra = (sim.onLeft(w.id) ? -0.3 : 0.3) * Math.min(1, q.t / 30);
     }
+    if (sim.court?.phase === 'rush') { want = Math.max(5.6, gap * 0.9 + 3) * narrow; height = 2.1; fy = 0.9; }
     if (sim.crew?.phase === 'aim' || sim.crew?.phase === 'fly') { want = Math.max(want, 5.2 * narrow); height = 1.9; }
     if (sim.swoop) { const q = sim.swoop, o = sim.f[1 - q.owner]; want = 8.2 * narrow; height = 2; fx = (q.ox + o.x) / 2 + (a.x + b.x - o.x - q.ox) * 0.3; fz = (q.oz + o.z) / 2 + (a.z + b.z - o.z - q.oz) * 0.3; fy = 1.25; }
     if (sim.bot?.phase === 'aim' || sim.bot?.phase === 'fire') { want = Math.max(want, 5.1 * narrow); height = 1.85; extra = (sim.onLeft(sim.bot.owner) ? -0.3 : 0.3) * (sim.bot.phase === 'fire' ? 1 : Math.min(1, sim.bot.t / 30)); }
@@ -525,7 +576,7 @@ export class View {
       const dancing = !!CHARS[f.char].dance && (f.state === 'cast' || f.state === 'call');
       const diving = sim.swoop?.owner === i && (sim.swoop.phase === 'fly' || sim.swoop.phase === 'wind');
       this.rigs[i].tip(diving ? 'lf' : m ? LIMB[f.move!] : 'lh', this.v1, this.v2);
-      this.trails[i].push(this.v1, this.v2, dancing || diving || f.state === 'throwing' && f.move === 'lash' && f.t > LASH.turn && f.t < LASH.last + 8 || !!m && !m.throwDir && f.t >= m.startup * 0.6 && f.t <= m.startup + m.active + 4, dt * speed);
+      this.trails[i].push(this.v1, this.v2, dancing || diving || f.state === 'throwing' && f.move === 'lash' && f.t > LASH.turn && f.t < LASH.last + 8 || !!m && !m.throwDir && f.move !== 'coffee' && f.move !== 'ddos' && f.t >= m.startup * 0.6 && f.t <= m.startup + m.active + 4, dt * speed);
     });
     for (const r of this.rings) {
       if (r.life <= 0) continue;
@@ -549,6 +600,29 @@ export class View {
       r.sit(m.x, m.y, m.z, m.face, 0, 0, pose, k, 0.3);
     });
   }
+
+  private bench: { judge: Rig; wards: Rig[]; tablet: THREE.Mesh } | null = null;
+  /** chỗ chủ tọa ngồi sẵn ở Pháp trường và Cung điện (ngang đầu); Sân đình không có nên phán quan phải lên đài */
+  private seat() { return this.place === 'phap' ? new THREE.Vector3(0, 2, -17.35) : this.place === 'cung' ? new THREE.Vector3(0, 2.2, -17.05) : null; }
+  /** phán quan, lính lệ và thẻ lệnh */
+  private trial(sim: Sim, k: number) {
+    if (!this.bench) return;
+    const { judge, wards, tablet } = this.bench, q = sim.court, seat = this.seat();
+    // lúc máy quay đứng ở chỗ chủ tọa nhìn xuống hai người thì ẩn phán quan và lính cho khỏi chắn
+    const dock = !!q && (q.phase === 'enter' && q.t >= 50 || q.phase === 'trial' && q.t < COURT.back - 6 && !(q.t > COURT.toss - 30 && q.t < COURT.toss + 10));
+    judge.root.visible = !!q && !seat && !dock; for (const w of wards) w.root.visible = !!q && !dock;
+    tablet.visible = !!q && (q.phase === 'trial' && q.t >= COURT.toss || q.phase === 'rush' || q.phase === 'beat');
+    if (!q) return;
+    const j = q.judge, back = q.phase === 'leave' && q.t > 26;
+    if (!seat) judge.sit(j.x, j.y, j.z, j.face, 0, 0, judging(q.phase, q.t, q.phase === 'enter' ? q.t < 72 : back, j.run), k, 0.4);
+    wards.forEach((r, i) => { const m = q.men[i]; r.sit(m.x, m.y, m.z, m.face, 0, 0, warding(q.phase, i, q.t, q.phase === 'enter' ? q.t > 8 + i * 4 && q.t < 70 + i * 4 : q.phase === 'rush' ? q.t > 6 && q.t < COURT.hit - 2 : back, m.run), k, q.phase === 'beat' ? 0.8 : 0.4); });
+    if (tablet.visible) { // bay từ tay chủ tọa xuống sàn trước mặt hai người
+      const [a, b] = sim.f, u = q.phase === 'trial' ? Math.min(1, (q.t - COURT.toss) / (COURT.land - COURT.toss)) : 1; if (q.phase === 'trial') this.fallen.set((a.x + b.x) / 2, 0.012, Math.max(-4.6, Math.min(a.z, b.z) - 0.75));
+      const from = seat ? this.v1.copy(seat).add(this.v2.set(0, -0.2, 0.7)) : this.v1.set(j.x, 1.3, j.z + 0.65);
+      tablet.position.lerpVectors(from, this.fallen, u); tablet.position.y += Math.sin(u * Math.PI) * 0.5; tablet.rotation.set(-Math.PI / 2 + (1 - u) * 14, 0, 0.35 + (1 - u) * 3);
+    }
+  }
+  private fallen = new THREE.Vector3();
 
   private juniors: Rig[] | null = null;
   /** chú tiểu của Thầy Ông Nội: chạy lên, xông vào, đấm đá túi bụi rồi rút */
@@ -577,6 +651,16 @@ export class View {
         else { r.feel(t < RNC.turn ? 'calm' : t < RNC.first ? 'strain' : t < RNC.last ? 'choke' : 'out', S(t, RNC.wrap, RNC.tap) * (1 - 0.75 * S(t, RNC.last, RNC.release + 20))); r.clasp(t > RNC.turn && t < RNC.last + 30, t > RNC.turn && t < RNC.last + 30); }
       } else if (tied && a.move === 'gnp') {
         r.feel(t < POUND.slam ? 'calm' : doing ? (t < POUND.release ? 'strain' : 'calm') : v.hp <= 0 ? 'out' : t < POUND.last ? 'strain' : 'choke', 0); r.clasp(false, false);
+      } else if (f.state === 'attack' && f.move === 'hulk') {
+        r.feel(f.t > HULK.flex - 4 ? 'strain' : 'calm', 0.25 * S(f.t, HULK.flex, HULK.flex + 12)); r.clasp(false, false);
+      } else if (tied && a.move === 'hulk') {
+        r.feel(doing ? 'strain' : t < 12 ? 'strain' : 'choke', doing ? 0.2 : 0.8 * S(t, 12, HULK.wind)); r.clasp(false, doing && t < HULK.toss);
+      } else if (f.state === 'throwing' && f.move === 'hulk' && f.bash) {
+        r.feel('strain', 0.2); r.clasp(f.t > HULK.grab && f.t < HULK.set, f.t > HULK.grab && f.t < HULK.set);
+      } else if (tied && a.move === 'cable') {
+        r.feel(doing ? 'strain' : 'choke', 0); r.clasp(doing, doing);
+      } else if (tied && a.move === 'baH') {
+        r.feel(doing ? 'calm' : t < HOOK.kick ? 'strain' : 'choke', 0); r.clasp(false, false);
       } else if (tied && a.move === 'legbar') {
         r.feel(t < LEGBAR.slam ? 'calm' : doing ? (t < LEGBAR.release ? 'strain' : 'calm') : t < LEGBAR.snap ? 'strain' : 'choke', doing ? 0 : 0.35 * S(t, LEGBAR.lock, LEGBAR.snap));
         r.clasp(doing && t > 3 && t < LEGBAR.release, doing && t > 3 && t < LEGBAR.release);
@@ -693,6 +777,30 @@ export class View {
     });
   }
 
+  /** Anh IT bưng ly cà phê mời, rồi hất thẳng cà phê đi */
+  private serve(sim: Sim, k: number) {
+    sim.f.forEach((f, i) => {
+      const on = f.move === 'coffee' && f.state === 'attack' && f.t > 7, o = sim.f[1 - i], c = this.cups[i];
+      if (on) { this.rigs[i].tip('rh', this.v1, this.v3); this.v1.x += Math.sin(f.face) * 0.05; this.v1.z += Math.cos(f.face) * 0.05; }
+      // cà phê dừng ở thân đối thủ nếu người đó đứng trong đường hắt
+      const s = Math.sin(f.face), n = Math.cos(f.face), dx = o.x - (f.t < COFFEE.toss ? this.v1.x : c.from.x), dz = o.z - (f.t < COFFEE.toss ? this.v1.z : c.from.z), room = dx * s + dz * n;
+      const inWay = Math.abs(dx * n - dz * s) < MOVES.coffee.width && room < 2.6 && o.y < 0.7 && !['down', 'getup'].includes(o.state);
+      c.update(on ? f.t - COFFEE.toss : null, this.v1, f.face, inWay ? Math.max(0.3, room) : 9, k);
+      if (on && k > 0 && f.t < COFFEE.toss && sim.frame % 4 === 0) this.sprite(false, c.rim.x, c.rim.y, c.rim.z, 0.13, 0.75, 0xffffff, (Math.random() - 0.5) * 0.12, (Math.random() - 0.5) * 0.12, 0.42);
+    });
+  }
+
+  /** Thầy Bảy lật nắp hầm dưới sàn, lôi dây điện lên */
+  private wire(sim: Sim, k: number) {
+    sim.f.forEach((f, i) => {
+      const w = this.wires[i], hit = f.state === 'throwing', on = f.move === 'cable' && (hit || f.state === 'attack'), S = THREE.MathUtils.smoothstep, end = hit ? CABLE.total : total(MOVES.cable), o = sim.f[1 - i];
+      if (on && !hit && f.t <= CABLE.open) w.place(f.x, f.z, f.face);
+      const out = on ? (hit ? 1 : S(f.t, CABLE.pull - 3, CABLE.pull + 7)) * (1 - S(f.t, end - 20, end - 8)) : 0;
+      this.rigs[i].tip('rh', this.v1, this.v3); this.rigs[i].tip('lh', this.v2, this.v3);
+      w.update(on && f.t >= CABLE.open - 3 + (hit ? -CABLE.open : 0) && f.t < end - 7, out, this.v1, this.v2, f.face, hit && o.state === 'thrown' ? this.v4.set(o.x - Math.sin(f.face) * 0.12, o.y + 1.16, o.z - Math.cos(f.face) * 0.12) : null, k);
+    });
+  }
+
   /** tia điện, ánh sáng xanh, trời tối lại, xương lóe lên và khói cháy sém */
   private electric(sim: Sim, dt: number, speed: number, calm: boolean) {
     let dark = 0, light = 0;
@@ -700,17 +808,29 @@ export class View {
     if (redraw) { this.boltT = 0; this.bolts.clear(); }
     const eye = this.cam.position, R = (r: number) => (Math.random() - 0.5) * 2 * r, L = this.v1, Q = this.v2, H = this.v3, K = this.v4;
     let lit = false;
+    sim.f.forEach((f, i) => { // quả cầu điện: lớn dần giữa hai lòng bàn tay, rồi bay quanh người
+      const q = sim.orbs[i], b = this.balls[i], m = MOVES.orb, forming = f.move === 'orb' && f.state === 'attack' && f.t < m.startup && f.t > 12;
+      if (!q && !forming) { b.root.visible = false; return; }
+      if (q) b.set(q.x, 1.15 + Math.sin(q.t * 0.07) * 0.14, q.z, Math.min(1, (ORB.life - q.t) / 30) * (1 - q.hits * 0.12), sim.frame);
+      else { this.rigs[i].tip('lh', L, H); this.rigs[i].tip('rh', Q, H); H.addVectors(L, Q).multiplyScalar(0.5); b.set(H.x + Math.sin(f.face) * 0.06, H.y, H.z + Math.cos(f.face) * 0.06, 0.15 + 0.85 * Math.min(1, (f.t - 12) / (m.startup - 14)), sim.frame); }
+      lit = true; light = Math.max(light, 1.6); this.glow.position.copy(b.root.position); if (!redraw) return;
+      const p = b.root.position, r = b.size;
+      for (let k = 0; k < 6; k++) { const a = Math.random() * 6.3, y = R(1), c = Math.sqrt(1 - y * y); H.set(p.x + Math.cos(a) * c * r, p.y + y * r, p.z + Math.sin(a) * c * r); K.set(p.x + R(r * 1.7), p.y + R(r * 1.7), p.z + R(r * 1.7)); this.bolts.add(H, K, eye, 0.005, 0.05, 1.8); }
+      if (forming) for (const h of [L, Q]) this.bolts.add(h, p, eye, 0.006, 0.05, 1.8);
+      else if (Math.random() < 0.3) this.bolts.add(p, K.set(p.x + R(0.3), 0.02, p.z + R(0.3)), eye, 0.005, 0.1, 1.2);
+    });
     sim.f.forEach((f, i) => {
       const rig = this.rigs[i], o = sim.f[1 - i], other = this.rigs[1 - i];
-      const hold = f.state === 'throwing' && f.move === 'zap' && o.state === 'thrown', sq = sim.squad?.owner === i ? sim.squad : null, charge = sq?.phase === 'charge', m = f.state === 'attack' ? MOVES[f.move!] : null;
-      if (hold) dark = 0.5; else if (charge) dark = Math.max(dark, 0.5 * Math.min(1, sq!.t / 24));
+      const wired = f.move === 'cable' && f.state === 'throwing' && o.state === 'thrown', live = f.move === 'cable' && f.state === 'attack' && f.t > CABLE.pull + 2 && f.t < total(MOVES.cable) - 16;
+      const hold = wired || f.state === 'throwing' && f.move === 'zap' && o.state === 'thrown', sq = sim.squad?.owner === i ? sim.squad : null, charge = sq?.phase === 'charge', m = f.state === 'attack' ? MOVES[f.move!] : null;
+      if (hold) dark = wired ? 0.32 : 0.5; else if (charge) dark = Math.max(dark, 0.5 * Math.min(1, sq!.t / 24));
       // xương lóe chậm (khoảng 3 lần mỗi giây) để không gây chói mắt
       const jolt = o.state === 'hit' && o.jolt > 0 && o.t < Math.min(24, o.stun - 4);
-      other.shock((hold && f.t % 20 < 10) || (jolt && o.t < 9), this.soot[1 - i]);
+      other.shock((hold && f.t % 20 < 10) || (jolt && o.t < 9), this.soot[1 - i], o.state === 'lag');
       const palm = f.char === 'bay' && ((calm && f.state === 'idle') || f.state === 'win'), push = !!m && (f.move === 'qi' || f.move === 'twinPalm') && f.t >= m.startup - 2 && f.t < m.startup + m.active + 5;
-      if (!hold && !charge && !palm && !push && !jolt) return;
-      rig.tip('lh', L, H); rig.tip('rh', Q, H); H.addVectors(L, Q).multiplyScalar(0.5);
-      if (hold) { light = 9; this.glow.position.set((H.x + o.x) / 2, 1.5, (H.z + o.z) / 2); } else if (charge) { light = Math.max(light, 5 * Math.min(1, sq!.t / 24)); this.glow.position.copy(H); } else if (push || jolt) { light = Math.max(light, 3); this.glow.position.copy(H); }
+      if (!hold && !charge && !palm && !push && !jolt && !live) return;
+      if (wired || live) { L.copy(this.wires[i].tip); Q.copy(L); } else if (jolt && sim.last?.move === 'orb') { const n = Math.hypot(o.x - f.x, o.z - f.z) || 1; L.set(o.x - (o.x - f.x) / n * 0.25, 1.15, o.z - (o.z - f.z) / n * 0.25); Q.copy(L); } else { rig.tip('lh', L, H); rig.tip('rh', Q, H); } H.addVectors(L, Q).multiplyScalar(0.5);
+      if (hold) { light = wired ? 6 : 9; this.glow.position.set((H.x + o.x) / 2, 1.5, (H.z + o.z) / 2); } else if (charge) { light = Math.max(light, 5 * Math.min(1, sq!.t / 24)); this.glow.position.copy(H); } else if (push || jolt || live) { light = Math.max(light, live ? 2 : 3); this.glow.position.copy(H); }
       lit = true;
       if (!redraw) return;
       const s = Math.sin(f.face), c = Math.cos(f.face);
@@ -741,7 +861,8 @@ export class View {
       } else if (jolt) {
         for (const h of [L, Q]) this.bolts.add(h, K.set(o.x + R(0.14), o.y + 1.2 + R(0.3), o.z + R(0.14)), eye, 0.007, 0.1, 1.4);
         for (let k = 0; k < 4; k++) { const a = Math.random() * 6.3, y = o.y + 0.4 + Math.random() * 1.1; H.set(o.x + Math.cos(a) * 0.24, y, o.z + Math.sin(a) * 0.24); K.set(o.x + Math.cos(a + 1.4) * 0.28, y + R(0.35), o.z + Math.sin(a + 1.4) * 0.28); this.bolts.add(H, K, eye, 0.005, 0.07, 1.2); }
-      } else if (palm) for (let k = 0; k < 2; k++) this.bolts.add(L, Q, eye, 0.005, 0.05, 1.8);
+      } else if (live) for (let k = 0; k < 4; k++) this.bolts.add(L, K.set(L.x + R(0.2), L.y + R(0.2), L.z + R(0.2)), eye, 0.005, 0.05, 2);
+      else if (palm) for (let k = 0; k < 2; k++) this.bolts.add(L, Q, eye, 0.005, 0.05, 1.8);
     });
     if (redraw || !lit) { if (!lit) this.bolts.clear(); this.bolts.done(); }
     const k = 1 - Math.exp(-dt * 8);
@@ -771,6 +892,17 @@ export class View {
     if (mb?.phase === 'enter') { // chú tiểu ùa lên hai bên võng
       const wide = Math.max(1, 1.4 / this.cam.aspect), w = sim.f[mb.owner], vx = sim.view.x, vz = sim.view.z, fx = Math.sin(w.face), fz = Math.cos(w.face);
       return { name: 'mob', eye: new THREE.Vector3(w.x + (fx * 1.7 + vx * 3.9) * wide, 1.8, w.z + (fz * 1.7 + vz * 3.9) * wide), at: new THREE.Vector3(w.x - fx * 0.1, 0.85, w.z - fz * 0.1), tight: 9 };
+    }
+    const ct = sim.court;
+    if (ct && (ct.phase === 'enter' || ct.phase === 'trial' && ct.t < COURT.back - 6 || ct.phase === 'beat' && ct.t < COURT.last + 26)) {
+      const wide = Math.max(1, 1.4 / this.cam.aspect), W = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), k = sim.f[ct.owner], o = sim.f[1 - ct.owner], j = ct.judge, seat = this.seat(), mx = (k.x + o.x) / 2, front = Math.min(k.z, o.z), gap = Math.abs(k.x - o.x);
+      if (ct.phase === 'beat') { const s = k.x > o.x ? -1 : 1; return { name: 'flog', eye: W(o.x + s * 1.5 * wide, 2.25, o.z + 4.3 * wide), at: W(o.x - s * 0.2, 0.8, o.z - 0.3), tight: 9 }; }
+      // chủ tọa ra công đường, nhìn hai người đứng chịu xử, rồi cận cảnh ném thẻ lệnh
+      const lord = seat ? { name: 'lord' + ct.phase, eye: W(1.1, seat.y + 0.15, seat.z + 4.6 * wide), at: W(0, seat.y - 0.15, seat.z), tight: 9 } : null;
+      if (ct.phase === 'enter' && ct.t < 50) return lord ?? { name: 'judge', eye: W(j.tx + 1.5 * wide, 1.5, j.tz + 3.4 * wide), at: W(j.x, Math.max(j.y, -0.8) + 1.1, j.z), tight: 9 };
+      if (ct.phase === 'trial' && ct.t > COURT.toss - 30 && ct.t < COURT.toss + 10) return lord ?? { name: 'verdict', eye: W(j.x + 0.9 * wide, 1.45, j.z + 2.5 * wide), at: W(j.x, 1.3, j.z), tight: 9 };
+      const d = Math.max(3.6, gap * 0.95 + 2.6) * wide;
+      return { name: ct.phase === 'trial' && ct.t > COURT.toss ? 'guilty' : 'dock', eye: W(mx + 0.9, 1.95, front - d), at: W(mx, 0.95, front), tight: 9 };
     }
     const g = sim.crew;
     if (g?.phase === 'enter' || g?.phase === 'smash') {

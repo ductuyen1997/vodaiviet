@@ -23,6 +23,9 @@ function sheet() {
 
 const A = new THREE.Vector3(), B = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 
+/** thanh ngang phía đầu võng, chỗ ông nắm để vác */
+const BAR = { y: 0.15, z: 0.44 };
+
 export class Cot {
   readonly root = new THREE.Group();
   private frame = new THREE.Group();
@@ -40,6 +43,7 @@ export class Cot {
   view = { x: 0, z: 1 };
 
   constructor() {
+    this.root.rotation.order = 'YXZ';
     const steel = new THREE.MeshStandardMaterial({ color: 0x2f7d8c, metalness: 0.55, roughness: 0.38 }), rubber = new THREE.MeshStandardMaterial({ color: 0x17161a, roughness: 0.85 }), hub = new THREE.MeshStandardMaterial({ color: 0xe0862a, roughness: 0.5 });
     const put = (parent: THREE.Object3D, g: THREE.BufferGeometry, m: THREE.Material) => { const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; parent.add(o); return o; };
     const R = 0.019, bars: THREE.BufferGeometry[] = [], X = 0.35, y = 0.15;
@@ -94,6 +98,13 @@ export class Cot {
     // vải võng bị quán tính kéo lại phía sau
     this.sling.position.set(0, 0, 0); this.sling.rotation.set(Math.max(-0.12, Math.min(0.12, d * 0.7)), 0, s * 0.12);
     this.tie();
+  }
+
+  /** ông nắm thanh ngang phía đầu võng mà vác: (y, z) là chỗ nắm tính từ chân ông, a là góc lật (0 nằm sau lưng, 90 dựng đứng, 180 úp ngược phía trước) */
+  heave(x: number, z: number, yaw: number, grip: { y: number; z: number; a: number }) {
+    const c = Math.cos(grip.a), s = Math.sin(grip.a), fy = grip.y - (BAR.y * c - BAR.z * s), fz = grip.z - (BAR.y * s + BAR.z * c);
+    this.root.position.set(x + Math.sin(yaw) * fz, fy, z + Math.cos(yaw) * fz); this.root.rotation.set(grip.a, yaw, 0); this.yaw = yaw; this.rock = this.slid = 0;
+    this.frame.rotation.set(0, 0, 0); this.sling.position.set(0, 0, 0); this.sling.rotation.set(0, 0, 0); this.tie();
   }
 
   /** người đã văng ra: võng đứng lại, lắc lư; near 0..1: đang lăn về đón chủ */

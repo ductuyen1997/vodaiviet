@@ -27,7 +27,7 @@ let voices: Voices | null = null, cast: CharId[] = [];
 export function castVoices(ids: CharId[]) { cast = [...ids]; if (voiceOn) voices?.prepare(cast); }
 /** câu chào khi được chọn */
 export function greet(id: CharId, side: 0 | 1) { if (voiceOn) void voices?.say({ who: id, key: 'pick', side }); }
-export function talk(sim: Sim) { if (voiceOn && voices) for (const c of cues(sim)) void voices.say(c, c.side === 1 && sim.f[0].char === sim.f[1].char); }
+export function talk(sim: Sim, royal = false) { if (voiceOn && voices) for (const c of cues(sim, Math.random, royal)) void voices.say(c, c.side === 1 && sim.f[0].char === sim.f[1].char); }
 export const spoken = () => voices?.spoken ?? [];
 let band: Music | null = null;
 /** nhạc nền; gọi mỗi khung hình. quiet = nhỏ lại khi tạm dừng */
@@ -84,6 +84,11 @@ export function play(sim: Sim) {
       case 'guard': tone(420, 210, 0.07, 0.28, 'triangle'); hiss(1500, 2, 0.05, 0.28, 900); break;
       case 'land': tone(95, 38, 0.24, 0.8); hiss(420, 0.7, 0.18, 0.4, 120, 'lowpass'); break;
       case 'grab': hiss(700, 1, 0.09, 0.3, 350); break;
+      case 'ddos': if (e.what === 'type') for (let i = 0; i < 11; i++) hiss(2600 + (i * 677) % 1500, 3, 0.03, 0.28, 1800, 'bandpass', i * 0.045); else if (e.what === 'send') { hiss(900, 1.5, 0.3, 0.35, 5200); for (let i = 0; i < 6; i++) tone(i % 2 ? 1320 : 1760, i % 2 ? 1320 : 1760, 0.035, 0.12, 'square', i * 0.04); } else if (e.what === 'cut') { tone(620, 70, 0.55, 0.3, 'sawtooth'); hiss(2400, 0.7, 0.5, 0.35, 500); tone(440, 440, 0.12, 0.16, 'square', 0.6); tone(330, 330, 0.2, 0.16, 'square', 0.78); } else if (e.what === 'back') { tone(523, 523, 0.1, 0.2, 'triangle'); tone(784, 784, 0.18, 0.2, 'triangle', 0.11); } else tone(300, 180, 0.25, 0.15, 'square'); break;
+      case 'coffee': if (e.what === 'offer') { tone(1850, 1830, 0.25, 0.1, 'triangle'); tone(2350, 2330, 0.3, 0.07, 'triangle', 0.08); } else if (e.what === 'toss') { hiss(700, 1, 0.22, 0.5, 2600); hiss(2400, 0.8, 0.25, 0.25, 900, 'bandpass', 0.08); } else { hiss(1500, 0.8, 0.3, 0.6, 400); hiss(6000, 1, 0.6, 0.2, 3500); } break;
+      case 'orb': if (e.what === 'charge') { tone(90, 330, 0.7, 0.2, 'sawtooth'); hiss(1200, 2, 0.7, 0.2, 5200); } else if (e.what === 'born') { tone(330, 660, 0.25, 0.22, 'triangle'); hiss(5000, 1, 0.25, 0.3, 2000); } else if (e.what === 'gone') hiss(3000, 1.2, 0.2, 0.2, 600); else { tone(130, 96, 0.18, 0.2, 'sawtooth'); hiss(5400, 1.5, 0.16, 0.38, 2600); } break;
+      case 'hatch': if (e.what === 'pull') { hiss(4200, 3, 0.25, 0.14, 2600); tone(100, 104, 0.35, 0.08, 'sawtooth'); /* nhỏ thôi, Thầy Bảy đang nói */ } else { for (const [f, d] of e.what === 'open' ? [[310, 0], [470, 0.05]] : [[240, 0], [180, 0.04]]) tone(f, f * 0.93, 0.3, 0.2, 'triangle', d); hiss(900, 0.8, 0.12, 0.4, 300); } break;
+      case 'buff': if (e.what === 'rip') { hiss(3200, 0.9, 0.28, 0.5, 900); hiss(1800, 1.2, 0.2, 0.3, 500); } else if (e.what === 'flex') { drum(0, 1); drum(0.18, 0.8); tone(110, 165, 0.5, 0.3, 'sawtooth'); } else if (e.what === 'heave') { tone(420, 300, 0.12, 0.14, 'triangle'); hiss(500, 0.6, 0.35, 0.3, 1600); } else if (e.what === 'bash') { drum(0, 1.1); for (const [f, d] of [[620, 0], [930, 0.03], [510, 0.12]]) tone(f, f * 0.96, 0.35, 0.16, 'triangle', d); hiss(1400, 0.6, 0.3, 0.6, 300); } else { hiss(500, 0.7, 0.4, 0.4, 2600); drum(0, 0.8); } break;
       case 'hoist': if (e.what === 'toss') { hiss(500, 0.7, 0.4, 0.4, 2600); drum(0, 0.8); } else tone(240, 420, 0.25, 0.14, 'triangle'); break;
       case 'cart': if (e.what === 'kick') { drum(0, 0.9); tone(880, 640, 0.18, 0.16, 'triangle'); hiss(500, 0.5, 0.6, 0.3, 1400); } else tone(420, 300, 0.12, 0.1, 'triangle'); break;
       case 'power': if (e.what === 'full') { tone(520, 780, 0.12, 0.22, 'triangle'); tone(780, 1040, 0.22, 0.22, 'triangle', 0.1); } else if (e.what === 'zen') { tone(262, 260, 1.4, 0.2); tone(524, 521, 1, 0.08); tone(786, 780, 0.6, 0.04); } else tone(150, 110, 0.12, 0.2, 'square'); break;
@@ -114,6 +119,13 @@ export function play(sim: Sim) {
         else if (e.what === 'charge') { tone(70, 640, 0.7, 0.16, 'sawtooth'); hiss(1800, 2, 0.7, 0.2, 7000); }
         else if (e.what === 'lock') tone(880, 1300, 0.12, 0.18, 'square');
         else hiss(6000, 0.8, 0.3, 0.45, 900);
+        break;
+      case 'court':
+        if (e.what === 'call') { drum(0, 0.8); drum(0.25, 1); }
+        else if (e.what === 'enter') { tone(196, 188, 1.6, 0.34, 'triangle'); tone(293, 284, 1.2, 0.14); hiss(2400, 1.2, 0.5, 0.2, 700); for (let i = 0; i < 6; i++) drum(0.25 + i * 0.2, 0.6); }
+        else if (e.what === 'verdict') { for (const at of [0, 0.42]) drum(at, 1); tone(820, 520, 0.08, 0.4, 'square'); }
+        else if (e.what === 'rush') { hiss(500, 0.9, 0.6, 0.4, 2600); for (let i = 0; i < 5; i++) drum(i * 0.12, 0.7); }
+        else if (e.what === 'lock') tone(880, 1300, 0.12, 0.18, 'square');
         break;
       case 'mob':
         if (e.what === 'call') { drum(0, 0.8); drum(0.18, 0.8); drum(0.36, 1); }

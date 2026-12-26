@@ -71,7 +71,7 @@ function start(m: Mode, lv: Level = level) {
   if (m !== 'demo') closeMenu();
   clearInput();
   inputDelay = 8; // phím Enter vừa chọn trình đơn không lọt vào trận
-  if (m !== 'demo') { castVoices(chars); play(sim); talk(sim); announce(); } // bước đầu tiên sẽ xóa sự kiện mở hiệp 1
+  if (m !== 'demo') { castVoices(chars); play(sim); talk(sim, view.place === 'cung'); announce(); } // bước đầu tiên sẽ xóa sự kiện mở hiệp 1
 }
 
 function dummyInput(): Input {
@@ -98,7 +98,7 @@ function onlineTick() {
 }
 function react() {
   view.handle(sim);
-  if (mode !== 'demo') { play(sim); talk(sim); announce(); }
+  if (mode !== 'demo') { play(sim); talk(sim, view.place === 'cung'); announce(); }
   for (const e of sim.events) {
     if (e.type === 'match' && mode === 'demo') start('demo');
   }
@@ -137,6 +137,15 @@ function announce() {
       else if (e.what === 'rush') note((1 - e.who) as 0 | 1, 'Bước ngang hoặc đứng thủ!');
       else if (e.what === 'miss') note(e.who, 'Hụt rồi!');
     }
+    else if (e.type === 'court') {
+      const foe = (1 - e.who) as 0 | 1, royal = view.place === 'cung';
+      if (e.what === 'call') note(e.who, royal ? 'Bẩm vua!' : 'Mời phán quan!');
+      else if (e.what === 'enter') note(e.who, royal ? 'Vua cho tâu!' : 'Thăng đường!');
+      else if (e.what === 'plead') note(foe, royal ? 'Oan quá, bẩm vua!' : 'Oan quá, thưa ngài!');
+      else if (e.what === 'verdict') note(foe, 'Đánh mười hèo!');
+      else if (e.what === 'rush') note(foe, 'Lính tới! Bước ngang hoặc đứng thủ!');
+      else if (e.what === 'miss') note(e.who, 'Bắt hụt rồi!');
+    }
     else if (e.type === 'swoop') {
       if (e.what === 'call') note(e.who, 'Đu dây lấy đà!');
       else if (e.what === 'lock') note((1 - e.who) as 0 | 1, 'Bước ngang hoặc đứng thủ!');
@@ -157,6 +166,10 @@ function announce() {
     }
     else if (e.type === 'grab') { const f = sim.f.find(f => f.state === 'throwing' && f.move === 'gnp'); if (f) note(f.id, `${MOVES.gnp.name}!`); }
     else if (e.type === 'hoist') { if (e.what === 'grab') note(e.who, `${MOVES[sim.f[e.who].move ?? 'toeH'].name}!`); }
+    else if (e.type === 'ddos') { const foe = (1 - e.who) as 0 | 1; if (e.what === 'type') note(e.who, `${MOVES.ddos.name}!`); else if (e.what === 'send') note(foe, 'Bước ngang né gói tin!'); else if (e.what === 'miss') note(e.who, 'Gói tin đi lạc rồi!'); else note(foe, e.what === 'cut' ? 'Mất kết nối!' : 'Đã kết nối lại!'); }
+    else if (e.type === 'coffee') { if (e.what === 'offer') note(e.who, 'Mời uống cà phê nè!'); else if (e.what === 'stain') note((1 - e.who) as 0 | 1, 'Nóng! Bẩn hết áo rồi!'); }
+    else if (e.type === 'orb') { if (e.what === 'charge') note(e.who, `${MOVES.orb.name}!`); }
+    else if (e.type === 'buff') { if (e.what === 'rip') note(e.who, `${MOVES.hulk.name}!`); else if (e.what === 'flex') note((1 - e.who) as 0 | 1, 'Ngồi xuống hoặc lùi ra!'); else if (e.what === 'heave') note(e.who, 'Vác võng đập!'); }
     else if (e.type === 'cart') { if (e.what !== 'kick') note(e.who, e.what === 'stop' ? 'Hụt rồi! Tới gần võng, ngồi + đấm để nằm lại' : 'Nằm lại cho khỏe!'); }
     else if (e.type === 'spear') note(e.who, { throw: 'Phóng lợn!', stick: 'Hụt rồi! Tới gần dao, ngồi + đấm để nhặt', drop: 'Tới gần dao, ngồi + đấm để nhặt', pick: 'Có hàng lại rồi!' }[e.what]);
     else if (e.type === 'zap') { if (e.what === 'jolt') note(e.who, 'Giật ngược!'); }
@@ -207,11 +220,11 @@ function drawHud(dt: number) {
     const f = sim.f[i], hp = f.hp / MAX_HP;
     if (hp > trail[i]) trail[i] = hp;
     // vệt trắng đợi hết chuỗi đòn rồi mới rút
-    wait[i] = ['hit', 'air', 'thrown'].includes(f.state) ? 0.35 : Math.max(0, wait[i] - dt);
+    wait[i] = ['hit', 'air', 'thrown', 'lag'].includes(f.state) ? 0.35 : Math.max(0, wait[i] - dt);
     if (!wait[i]) trail[i] = Math.max(hp, trail[i] - dt * 0.6);
     b.fill.style.transform = `scaleX(${hp})`; b.trail.style.transform = `scaleX(${trail[i]})`;
     b.fill.classList.toggle('danger', hp <= 0.25);
-    b.power.firstElementChild!.setAttribute('style', `transform:scaleX(${f.power / POWER.max})`); b.power.classList.toggle('full', f.power >= POWER.max);
+    b.power.firstElementChild!.setAttribute('style', `transform:scaleX(${f.power / POWER.max})`); b.power.classList.toggle('full', f.power >= POWER.max); const tick = ({ hulk: '30%', orb: '20%', ddos: '40%' } as Record<string, string>)[CHARS[f.char].set.T]; b.power.classList.toggle('tick', !!tick); if (tick) b.power.style.setProperty('--tick', tick);
     // nhắc phím cho người đang ngồi ở máy này; màn hình cảm ứng thì nút Tuyệt chiêu tự sáng
     const can = sim.canSuper(i as 0 | 1), mine = mode === 'duo' || i === (mode === 'online' && match ? match.side : 0);
     b.ready.hidden = !(can && mine);
@@ -545,6 +558,8 @@ function levelMenu() {
     { text: 'Quay lại', go: mainMenu },
   ], { back: mainMenu });
 }
+/** ảnh chân dung trên thẻ, chụp từ chính mô hình trong game */
+const FACES = import.meta.glob<string>('./faces/*.webp', { eager: true, query: '?url', import: 'default' });
 /** chọn lần lượt hai võ sĩ; thẻ đang trỏ tới hiện ngay trên sân */
 function selectMenu(m: 'cpu' | 'duo' | 'train' | 'online', lv: Level = level, who: 0 | 1 = 0, then?: () => void, leave?: () => void) {
   const roles = { cpu: ['Bạn', 'Đối thủ'], duo: ['Người 1', 'Người 2'], train: ['Bạn', 'Đối thủ tập'], online: ['Bạn', 'Đối thủ'] }[m];
@@ -556,24 +571,30 @@ function selectMenu(m: 'cpu' | 'duo' | 'train' | 'online', lv: Level = level, wh
     sim = new Sim(true, picks);
     Object.assign(sim.f[0], { x: -0.85, face: 0.3 }); Object.assign(sim.f[1], { x: 0.85, face: -0.3 });
     view.setCharacters(picks); castVoices(picks);
-    const c = CHARS[id], take = menu.querySelector('.take');
-    if (take) { take.textContent = `Chọn ${c.name}`; menu.querySelector('.info')!.innerHTML = bar('Tốc độ', c.stats.speed) + bar('Sức mạnh', c.stats.power) + bar('Tầm đánh', c.stats.reach); }
-    menu.querySelectorAll<HTMLElement>('.card').forEach(b => b.classList.toggle('now', b.dataset.id === id));
+    describe(id);
     menu.querySelectorAll('.role').forEach((r, i) => (r.querySelector('b')!.textContent = m === 'online' && i ? '?' : CHARS[picks[i]].name));
+  };
+  /** thẻ đang trỏ tới sáng lên, bảng chung bên trên nói rõ về nhân vật đó */
+  const describe = (id?: CharId) => {
+    const c = id && CHARS[id], put = (q: string, text: string) => (menu.querySelector(q)!.textContent = text);
+    put('.who strong', c ? c.name : 'Ngẫu nhiên'); put('.who em', c ? c.style : 'Ai cũng được'); put('.sheet .about', c ? c.about : 'Để võ đài chọn giúp một võ sĩ bất kỳ.'); put('.take', c ? `Chọn ${c.name}` : 'Chọn ngẫu nhiên');
+    menu.querySelector('.info')!.innerHTML = c ? bar('Tốc độ', c.stats.speed) + bar('Sức mạnh', c.stats.power) + bar('Tầm đánh', c.stats.reach) : '';
+    menu.querySelectorAll<HTMLElement>('.card').forEach(b => b.classList.toggle('now', b.dataset.id === id));
   };
   const bar = (label: string, n: number) => `<span class="stat">${label}<i style="--n:${n}"></i></span>`;
   const back = () => (leave ? leave() : who ? selectMenu(m, lv, 0) : m === 'cpu' ? levelMenu() : m === 'online' ? onlineMenu() : mainMenu());
   menu.innerHTML = `<div class="select"><h2>${roles[who]} chọn nhân vật</h2>
     <div class="roles">${roles.map((r, i) => `<p class="role${i === who ? ' now' : ''}"><span>${r}</span><b></b></p>`).join('')}</div>
-    <div class="list cards">${CHAR_IDS.map(id => { const c = CHARS[id]; return `<button class="card" data-id="${id}"><strong>${c.name}</strong><em>${c.style}</em><span class="about">${c.about}</span>${bar('Tốc độ', c.stats.speed)}${bar('Sức mạnh', c.stats.power)}${bar('Tầm đánh', c.stats.reach)}</button>`; }).join('')}
-      <button class="card any"><strong>?</strong><em>Ngẫu nhiên</em></button></div>
-    <div class="chosen tc"><button class="leave">Quay lại</button><div class="info"></div><button class="take"></button></div>
+    <div class="chosen sheet"><button class="leave tc">Quay lại</button><div class="who"><strong></strong><em></em></div><p class="about"></p><div class="info"></div><button class="take tc"></button></div>
+    <div class="list cards faces">${CHAR_IDS.map(id => `<button class="card" data-id="${id}"${who && picks[0] === id ? ` data-tag="${roles[0]}"` : ''}><img src="${FACES[`./faces/${id}.webp`]}" alt="" draggable="false"><strong>${CHARS[id].name}</strong></button>`).join('')}
+      <button class="card any"><i>?</i><strong>Ngẫu nhiên</strong></button></div>
     <p class="hint kb">Chọn bằng ← → và Enter. Esc để quay lại.</p></div>`;
   goBack(back);
   const next = () => (then ? then() : who ? placeMenu(() => start(m as Mode, lv), () => selectMenu(m, lv, 1)) : selectMenu(m, lv, 1));
   menu.querySelectorAll<HTMLButtonElement>('.card').forEach(b => {
     const id = b.dataset.id as CharId | undefined;
-    if (id) { b.onfocus = () => { if (picks[who] !== id) show(id); }; b.onpointerenter = e => { if (e.pointerType !== 'touch') b.onfocus!(e); }; }
+    b.onfocus = () => { if (id && picks[who] !== id) show(id); else describe(id); };
+    b.onpointerenter = e => { if (e.pointerType !== 'touch') b.focus({ preventScroll: true }); };
     // cảm ứng: chạm để xem, bấm nút Chọn mới lấy; chuột và phím thì lấy luôn
     b.onclick = () => { if (id && onTouch()) return show(id); show(id ?? CHAR_IDS[Math.floor(Math.random() * CHAR_IDS.length)]); greet(picks[who], who); next(); };
   });
@@ -736,6 +757,11 @@ listen(code => {
   const btns = [...menu.querySelectorAll<HTMLButtonElement>('.list button')], i = btns.indexOf(document.activeElement as HTMLButtonElement);
   if (menu.querySelector('.cards, .cup') && (code === 'ArrowLeft' || code === 'KeyA' || code === 'ArrowRight' || code === 'KeyD')) {
     btns[(i + (code === 'ArrowLeft' || code === 'KeyA' ? btns.length - 1 : 1)) % btns.length].focus(); return true;
+  }
+  // thẻ nhân vật xếp nhiều hàng: lên, xuống đi theo cột
+  if (menu.querySelector('.faces') && (move === 3 || move === -3) && i >= 0) {
+    const cols = btns.filter(b => b.offsetTop === btns[0].offsetTop).length;
+    if (cols < btns.length) { btns[i + Math.sign(move) * cols]?.focus(); return true; }
   }
   // rời bảng phím xuống danh sách nút, hoặc từ nút đầu đi ngược lên bảng
   if (grid.length && (move === 3 ? at >= 0 || i === btns.length - 1 : move === -3 && i <= 0)) {

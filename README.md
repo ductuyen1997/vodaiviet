@@ -9,10 +9,16 @@ Game đối kháng 3D 1 chọi 1, lấy cảm hứng từ Virtua Fighter 2. Thre
 
 - `src/sim/moves.ts`: số liệu từng đòn (tốc độ, sát thương, tầm). Chỉnh cân bằng ở đây.
 - `src/sim/ride.ts`: đường chạy của xe trong tuyệt chiêu Gọi Exciter (hình xe ở `src/render/bike.ts`).
-- `src/render/belt.ts`, `src/render/bolts.ts`: dây đai mềm và tia điện của Thầy Bảy.
+- `src/render/belt.ts`, `src/render/bolts.ts`, `src/render/cable.ts`, `src/render/orb.ts`: dây đai mềm, tia điện, cầu điện, nắp hầm và dây điện dưới sàn của Thầy Bảy.
 - `src/render/robot.ts`: bàn phím cơ, màn hình gõ mật mã và robot cầm súng của Anh IT.
+- `src/render/court.ts`: ba toong, hèo, thẻ lệnh, áo gấm trong phiên tòa của Ông Hội Đồng. Chủ tọa luôn ở phía bắc đài (z âm); Pháp trường và Cung điện dùng luôn vị quan, vị vua ngồi sẵn ở đó, Sân đình thì phán quan bước lên đài.
 - `src/render/places.ts`: danh sách sân đấu; `stage.ts` là khung chung và Sân đình, `scaffold.ts` là Pháp trường, `palace.ts` là Cung điện triều đình.
 - `src/render/rope.ts`: sợi dây xiếc của Cô Mây.
+- `src/faces/`: ảnh chân dung trên thẻ chọn nhân vật, chụp từ mô hình trong game; đổi tạo hình thì chụp lại.
+- `src/render/visage.ts`: nét mặt riêng của từng nhân vật (hàm, mũi, mắt, lông mày, môi, sẹo...).
+- `src/render/anatomy.ts`: nặn cơ bắp, xương, nếp vải lên lưới thân thể và hình dạng lúc gập khớp.
+- `src/render/lag.ts`: chiêu DDoS của Anh IT: màn hình mã, luồng gói tin và bảng "Mất kết nối".
+- `src/render/coffee.ts`: ly cà phê nóng của Anh IT; vết bẩn trên áo đối thủ vẽ trong `rig.ts`.
 - `src/render/cot.ts`: chiếc võng có bánh xe, gậy tre và quạt nan của Thầy Ông Nội.
 - `src/sim/chars.ts`: danh sách nhân vật và bộ đòn của từng người.
 - `src/sim/sim.ts`: luật trận đấu, 60 bước/giây, không phụ thuộc đồ họa.
