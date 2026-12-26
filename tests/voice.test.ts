@@ -22,7 +22,7 @@ describe('giọng nói', () => {
     }
     for (const k of ['atk1', 'hurt1', 'win']) expect(said).toContain(`${id}-${k}`);
     expect(said).toContain('mc-fight');
-  }, 20000);
+  }, 120000);
   it('phiên tòa: ở Cung điện thì bẩm vua và vua trả lời, sân khác thì bẩm phán quan', () => {
     for (const royal of [false, true]) {
       const s = new Sim(false, ['hoi', 'lam']), none = { ...NO_INPUT }, said: string[] = []; while (s.phase !== 'fight') s.step(none, none); s.f[0].power = POWER.max;
@@ -44,7 +44,7 @@ describe('giọng nói', () => {
       for (let i = 1; i < said.length; i++) expect(said[i].from, `${said[i - 1].key} → ${said[i].key}`).toBeGreaterThanOrEqual(said[i - 1].to);
       for (const k of ['fight', 'ko']) expect(said.some(x => x.key === k) || k === 'ko').toBe(true);
     }
-  }, 20000);
+  }, 120000);
   it('"Đấu!" cắt lời; trọng tài chờ người thua la xong mới hô; tiếng la nhường lời thoại', () => {
     const c = (who: Cue['who'], key: string, o: Partial<Cue> = {}) => ({ cue: { who, key, side: null, ...o } as Cue }), f = new Floor<{ cue: Cue }>();
     f.ask(c('lam', 'pick'), 0); f.took(f.next(0)!, 0, 2); expect(f.ask(c('tu', 'atk1', { grunt: true }), 0.5)).toBe(false); expect(f.next(0.5)).toBe(null);

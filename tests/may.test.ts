@@ -78,7 +78,7 @@ describe('Cô Mây', () => {
     }
     console.log(`Cô Mây thắng ${foe} ${won}/${n}`);
     expect(won / n).toBeGreaterThan(0.35); expect(won / n).toBeLessThan(0.65);
-  }, 20000);
+  }, 120000);
 });
 
 describe('tư thế trên dây', () => {

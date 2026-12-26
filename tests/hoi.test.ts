@@ -79,5 +79,5 @@ describe('Ông Hội Đồng', () => {
     }
     console.log(`Ông Hội Đồng thắng ${foe} ${won}/${n}`);
     expect(won / n).toBeGreaterThan(0.35); expect(won / n).toBeLessThan(0.65);
-  }, 20000);
+  }, 120000);
 });

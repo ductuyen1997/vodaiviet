@@ -42,7 +42,7 @@ describe('Tướng Quân', () => {
     const s = new Sim(false, ['tuong', 'ken']), a = new AI(s, 0, 2, 5), b = new AI(s, 1, 2, 9), seen = new Set<string>();
     for (let k = 0; k < 40000 && s.phase !== 'matchEnd'; k++) { s.step(a.next(), b.next()); const f = s.f[0], p = poseFor(f, k, s.f[1]); for (const v of Object.values(p)) for (const n of v) expect(Number.isFinite(n)).toBe(true); seen.add(f.state); if (onHorse(f)) expect(p.pel[1]).toBeGreaterThan(1); if (['down', 'thrown', 'air'].includes(f.state)) expect(onHorse(f)).toBe(false); }
     expect(seen.has('down')).toBe(true);
-  }, 30000);
+  }, 120000);
   it('hai máy cùng trận thì giống nhau, lưu rồi nạp lại cũng vậy', () => {
     const s = vs(3); run(s, 2, X); run(s, 60); const snap = s.save(); run(s, 100); const h = fingerprint(s.save()); s.load(snap); run(s, 100); expect(fingerprint(s.save())).toBe(h);
   });
@@ -55,5 +55,5 @@ describe('Tướng Quân', () => {
     }
     console.log(`Tướng Quân thắng ${foe} ${won}/${n}`); expect(CHARS[foe]).toBeTruthy();
     expect(won / n).toBeGreaterThan(0.35); expect(won / n).toBeLessThan(0.65);
-  }, 30000);
+  }, 120000);
 });

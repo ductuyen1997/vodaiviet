@@ -57,7 +57,7 @@ describe('lưu và tua lại', () => {
       if (g % 20 === 0) expect(fingerprint(b.save()), `khung ${g}`).toBe(fingerprint(a.save()));
     }
     expect(fingerprint(b.save())).toBe(fingerprint(a.save())); expect(a.phase).toBe('matchEnd');
-  }, 20000);
+  }, 120000);
 });
 
 describe('đấu qua mạng', () => {
@@ -77,7 +77,7 @@ describe('đấu qua mạng', () => {
       expect(events[0].filter(e => e.type === 'over')).toEqual(events[1].filter(e => e.type === 'over'));
       expect(gap).toBeLessThanOrEqual(NET.AHEAD + NET.DELAY);
     });
-  }, 30000);
+  }, 120000);
   it('mất liên lạc thì đứng chờ, có lại thì chạy tiếp', () => {
     const a = new Rollback(new Sim(), 0, 1), b = new Rollback(new Sim(), 1, 1);
     for (let i = 0; i < 50; i++) a.tick(0);

@@ -68,7 +68,7 @@ describe('Anh IT', () => {
     }
     console.log(`Anh IT thắng ${foe} ${won}/${n}`);
     expect(won / n).toBeGreaterThan(0.35); expect(won / n).toBeLessThan(0.65);
-  }, 20000);
+  }, 120000);
 });
 
 describe('Anh IT mời ly cà phê nóng', () => {

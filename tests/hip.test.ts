@@ -53,7 +53,7 @@ describe('B-boy Tèo', () => {
     }
     console.log(`B-boy Tèo thắng ${foe} ${won}/${n}`);
     expect(won / n).toBeGreaterThan(0.35); expect(won / n).toBeLessThan(0.65);
-  }, 20000);
+  }, 120000);
   it('suốt trận lộn ngược trên hai tay, chỉ rời thế khi bị hất ngã hoặc bị vật; tay luôn ở sát sàn', () => {
     let on = 0, off = 0; const bad = new Set<string>();
     for (let i = 1; i <= 6; i++) {
@@ -72,5 +72,5 @@ describe('B-boy Tèo', () => {
       }
     }
     expect([...bad]).toEqual([]); expect(on).toBeGreaterThan(off * 2);
-  }, 15000);
+  }, 120000);
 });

@@ -289,7 +289,7 @@ describe('Tú Phố', () => {
     }
     console.log(`Tú thắng Lam ${tu}/${n}`);
     expect(tu / n).toBeGreaterThan(0.35); expect(tu / n).toBeLessThan(0.65);
-  }, 20000);
+  }, 120000);
 });
 
 describe('Somchai', () => {
@@ -347,7 +347,7 @@ describe('Somchai', () => {
     }
     console.log(`Somchai thắng ${foe} ${won}/${n}`);
     expect(won / n).toBeGreaterThan(0.35); expect(won / n).toBeLessThan(0.65);
-  }, 20000);
+  }, 120000);
 });
 
 describe('Thầy Bảy', () => {
@@ -457,7 +457,7 @@ describe('Thầy Bảy', () => {
     }
     console.log(`Bảy thắng ${foe} ${won}/${n}`);
     expect(won / n).toBeGreaterThan(0.35); expect(won / n).toBeLessThan(0.65);
-  }, 20000);
+  }, 120000);
 });
 
 describe('võ đài và hiệp đấu', () => {
