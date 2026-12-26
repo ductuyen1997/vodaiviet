@@ -9,8 +9,12 @@ import { castVoices, engine, greet, music, musicOn, play, spoken, talk, toggleMu
 import { clearInput, endFrame, listen, readInput } from './input';
 import { canFull, onTouch, phone, setTouch, toggleFull } from './touch';
 import { ACTIONS, defaults, keyName, keyNames, load, PROFILES, rebind, RESERVED, save, type Action, type Profile } from './keys';
+import { PLACE_IDS, PLACES, type PlaceId } from './render/places';
 import { View, type Quality } from './render/view';
-import { Online, onlineReady, type Trouble, type Want } from './net/online';
+import { alive, bracketHtml, champion, esc, myGame, nameIn, statusText } from './bracket';
+import { cleanName, NAME_MAX } from './name';
+import { Online, onlineReady, type CupGame, type Trouble, type Want } from './net/online';
+import type { CupView } from '../server/cup';
 import { pack, Rollback } from './net/rollback';
 import { AI, type Level } from './sim/ai';
 import { CHAR_IDS, CHARS, movesOf, type CharId } from './sim/chars';
@@ -28,7 +32,11 @@ const GFX = 'vo-dai-viet:gfx';
 const QUALITY_NAMES = ['Thấp', 'Vừa', 'Cao'];
 let chosen: string | null = null;
 try { chosen = localStorage.getItem(GFX); } catch { /* chế độ riêng tư */ }
-const view = new View($('#stage'), chosen && '012'.includes(chosen) ? (Number(chosen) as Quality) : phone ? 1 : 2);
+const PLACE = 'vo-dai-viet:san';
+/** sân người chơi chọn lần gần nhất; trận online thì hai máy tự tính ra cùng một sân */
+let home: PlaceId = 'dinh';
+try { const p = localStorage.getItem(PLACE) as PlaceId; if (PLACE_IDS.includes(p)) home = p; } catch { /* chế độ riêng tư */ }
+const view = new View($('#stage'), chosen && '012'.includes(chosen) ? (Number(chosen) as Quality) : phone ? 1 : 2, home);
 const hud = $('#hud'), menu = $('#menu'), banner = $('#banner'), train = $('#train');
 
 let mode: Mode = 'demo';
@@ -57,8 +65,8 @@ function start(m: Mode, lv: Level = level) {
   hud.hidden = m === 'demo';
   train.hidden = m !== 'train';
   const tag = (i: 0 | 1) => (m === 'online' ? (match!.side === i ? ' · Bạn' : ' · Đối thủ') : i && m === 'cpu' ? ` · ${LEVEL_NAMES[lv]}` : '');
-  const names = [CHARS[chars[0]].name + tag(0), CHARS[chars[1]].name + tag(1)];
-  hud.querySelectorAll('.name').forEach((n, i) => (n.textContent = names[i]));
+  const names = ([0, 1] as const).map(i => (m === 'online' && match!.names[i] ? [match!.names[i], ` · ${CHARS[chars[i]].name}`] : [CHARS[chars[i]].name + tag(i)]));
+  hud.querySelectorAll('.name').forEach((n, i) => n.replaceChildren(...names[i].map((t, k) => Object.assign(document.createElement(k ? 'i' : 'span'), { textContent: t }))));
   say('');
   if (m !== 'demo') closeMenu();
   clearInput();
@@ -234,13 +242,13 @@ function openMenu(html: string, items: Item[], opts: { wide?: boolean; back?: ()
 function closeMenu() { capture = null; menu.innerHTML = ''; back = null; }
 
 function mainMenu() {
-  hangUp();
+  hangUp(); setPlace(home);
   if (mode !== 'demo') start('demo');
-  openMenu(`<h1>Võ Đài Việt</h1><p class="lead">Đấm, đá, thủ. Thắng hai hiệp bằng hạ gục hoặc đẩy đối thủ rơi khỏi sân đình.</p>`, [
+  openMenu(`<h1>Võ Đài Việt</h1><p class="lead">Đấm, đá, thủ. Thắng hai hiệp bằng hạ gục hoặc đẩy đối thủ rơi khỏi sàn đấu.</p>`, [
     { text: 'Đấu với máy', go: levelMenu },
     // hai người chung một máy cần bàn phím hoặc tay cầm
     ...(phone && !navigator.getGamepads?.().some(Boolean) ? [] : [{ text: 'Hai người chơi', go: () => selectMenu('duo') }]),
-    ...(onlineReady ? [{ text: 'Chơi online', go: () => onlineMenu() }] : []),
+    ...(onlineReady ? [{ text: 'Chơi online', go: () => nameMenu(onlineMenu, mainMenu) }] : []),
     { text: 'Luyện tập', go: () => selectMenu('train') },
     { text: 'Cách chơi', go: () => help(mainMenu) },
     ...keyItem(mainMenu),
@@ -252,7 +260,7 @@ function mainMenu() {
 }
 // ---------- chơi online ----------
 let link: Online | null = null, session: Rollback | null = null;
-let match: { side: 0 | 1; chars: [CharId, CharId]; /** nhân vật cho trận đấu lại */ next: [CharId, CharId]; epoch: number; mine: boolean; theirs: boolean } | null = null;
+let match: { side: 0 | 1; chars: [CharId, CharId]; names: [string, string]; /** trận của giải đấu */ cup?: CupGame; /** nhân vật cho trận đấu lại */ next: [CharId, CharId]; epoch: number; mine: boolean; theirs: boolean } | null = null;
 let heard = 0;
 /** lúc rời thẻ game, và lần rời lâu nhất gần đây kết thúc lúc nào: rời thẻ thì trận của mình đứng lại, đối thủ bỏ đi là do mình */
 let hiddenAt = 0, awayUntil = 0;
@@ -260,13 +268,34 @@ const TITLE = document.title;
 const netBox = $('#net');
 const NET_LOST = 9000;
 /** bỏ hàng chờ hoặc rời trận */
-function hangUp() { link?.close(); link = null; session = null; match = null; netBox.hidden = true; }
+function hangUp() { link?.close(); link = null; session = null; match = null; netBox.hidden = true; cup = null; report = null; forgetCup(); }
+
+const NAME = 'vo-dai-viet:ten';
+let myName = '';
+try { myName = cleanName(localStorage.getItem(NAME)); } catch { /* chế độ riêng tư */ }
+/** hỏi tên trước khi vào sảnh; lần sau điền sẵn tên cũ, chỉ cần Enter */
+function nameMenu(then: () => void, leave: () => void) {
+  if (mode !== 'demo') start('demo');
+  openMenu(`<h2>Tên của bạn</h2><p class="lead">Đối thủ sẽ thấy tên này trong trận và trên nhánh đấu.</p><form class="join who"><input aria-label="Tên của bạn" maxlength="${NAME_MAX}" autocomplete="nickname" spellcheck="false" enterkeyhint="go" placeholder="Nhập tên"></form><p class="status" role="status"></p>`, [
+    { text: 'Vào sảnh', go: () => $<HTMLFormElement>('.join').requestSubmit() },
+    { text: 'Quay lại', go: leave },
+  ], { back: leave });
+  const box = $<HTMLInputElement>('.join input'); box.value = myName; box.focus(); box.select();
+  $('.join').onsubmit = e => {
+    e.preventDefault(); const n = cleanName(box.value);
+    if (!n) { $('.panel .status').textContent = 'Bạn cần đặt tên, có ít nhất một chữ hoặc số.'; box.focus(); return; }
+    myName = n; try { localStorage.setItem(NAME, n); } catch { /* chỉ giữ trong phiên này */ }
+    then();
+  };
+}
 function onlineMenu(note = '') {
   hangUp(); if (mode !== 'demo') start('demo');
-  openMenu(`<h2>Chơi online</h2><p class="lead">Gặp một người bất kỳ đang tìm trận, hoặc hẹn bạn bè bằng mã phòng.</p><p class="status" role="status">${note}</p>`, [
+  openMenu(`<h2>Chơi online</h2><p class="lead">Gặp một người bất kỳ đang tìm trận, hoặc hẹn bạn bè bằng mã phòng, hoặc đấu giải 4 hay 8 người.</p><p class="status" role="status">${note}</p>`, [
     { text: 'Tìm đối thủ ngẫu nhiên', go: () => pickFor({ t: 'queue' }) },
     { text: 'Tạo phòng riêng', go: () => pickFor({ t: 'host' }) },
     { text: 'Vào phòng bằng mã', go: () => codeMenu() },
+    { text: 'Giải đấu 4 hoặc 8 người', go: () => cupsMenu() },
+    { text: `Đổi tên: ${myName}`, go: () => nameMenu(onlineMenu, onlineMenu) },
     { text: 'Quay lại', go: mainMenu },
   ], { back: mainMenu, hint: 'Hai máy nối thẳng với nhau khi có thể, nên máy đối thủ biết địa chỉ IP của bạn.' });
 }
@@ -281,13 +310,13 @@ function codeMenu() {
 function pickFor(want: Want) { selectMenu('online', level, 0, () => search(want)); }
 /** tries > 0: đang nối lại sau khi rớt mạng lúc chờ */
 function search(want: Want, tries = 0) {
-  if (want.t === 'host') want = { key: crypto.randomUUID?.() ?? Math.random().toString(36).slice(2).padEnd(12, '0'), ...want };
+  if (want.t === 'host') want = { key: newKey(), ...want };
   if (tries) link?.close();
   else { hangUp(); start('demo'); waitMenu(want, undefined, want.t === 'join' ? 'Đang vào phòng…' : 'Đang kết nối…'); }
   let waited = false;
-  const me: Online = link = new Online(want, picks[0], {
+  const me: Online = link = new Online(want, picks[0], myName, {
     waiting: c => { waited = true; if (want.t === 'host' && c) want.code = c; if (link === me && mode !== 'cpu') waitMenu(want, c, c ? 'Đang chờ bạn của bạn vào phòng…' : 'Đang tìm đối thủ…'); },
-    match: (side, chars) => { if (link !== me) return; match = { side, chars, next: [...chars], epoch: 1, mine: false, theirs: false }; startOnline(); },
+    match: (side, chars, names) => { if (link !== me) return; match = { side, chars, names, next: [...chars], epoch: 1, mine: false, theirs: false }; startOnline(); },
     packet: p => { if (link === me && session) { heard = performance.now(); session.receive(p); } },
     again: char => { if (link !== me || !match) return; match.theirs = true; match.next[1 - match.side] = char; if (match.mine) rematch(); else if (sim.phase === 'matchEnd') matchMenu(sim.winner!); },
     gone: () => { if (link === me) opponentLeft(); },
@@ -295,9 +324,152 @@ function search(want: Want, tries = 0) {
       if (link !== me) return;
       // điện thoại chuyển sang ứng dụng khác (gửi mã phòng cho bạn) thì mất kết nối: quay lại là vào sảnh tiếp, giữ nguyên mã phòng
       if (why === 'lobby' && (waited || tries && tries < 6)) { setTimeout(() => whenSeen(() => { if (link === me) search(want, waited ? 1 : tries + 1); }), waited ? 0 : 1500); return; }
-      const text = { code: 'Không tìm thấy phòng này. Kiểm tra lại mã nhé.', version: 'Hai bên đang chơi hai bản khác nhau. Cả hai tải lại trang rồi thử lại.', lobby: 'Không kết nối được máy chủ ghép cặp. Thử lại sau ít phút.' }[why]; if (mode === 'cpu') { hangUp(); return; } onlineMenu(text); },
+      const text = { code: 'Không tìm thấy phòng này. Kiểm tra lại mã nhé.', version: 'Hai bên đang chơi hai bản khác nhau. Cả hai tải lại trang rồi thử lại.', lobby: LOBBY_DOWN, full: '', moved: '', over: '' }[why]; if (mode === 'cpu') { hangUp(); return; } onlineMenu(text); },
   });
 }
+const LOBBY_DOWN = 'Không kết nối được máy chủ ghép cặp. Thử lại sau ít phút.';
+const newKey = () => crypto.randomUUID?.() ?? Math.random().toString(36).slice(2).padEnd(12, '0');
+
+// ---------- giải đấu ----------
+let cup: CupView | null = null, cupAt = 0, cupUp = true;
+/** kết quả trận mình đã báo; giữ lại để gửi lại nếu lúc đó rớt mạng */
+let report: (CupGame & { win: number; score?: [number, number] }) | null = null;
+const CUP = 'vo-dai-viet:giai';
+/** nhớ giải đang dự trong thẻ này, lỡ tải lại trang vẫn về đúng ô */
+function savedCup(): { code: string; key: string; char: CharId } | null {
+  try { const s = JSON.parse(sessionStorage.getItem(CUP) ?? 'null'); return s && /^[A-Z2-9]{5}$/.test(s.code) && typeof s.key === 'string' && CHAR_IDS.includes(s.char) ? s : null; } catch { return null; }
+}
+function keepCup(code: string, key: string, char: CharId) { try { sessionStorage.setItem(CUP, JSON.stringify({ code, key, char })); } catch { /* chế độ riêng tư */ } }
+function forgetCup() { try { sessionStorage.removeItem(CUP); } catch { /* chế độ riêng tư */ } }
+
+let openCup = true;
+function cupsMenu(note = '') {
+  hangUp(); if (mode !== 'demo') start('demo');
+  const who = () => `Ai được vào: ${openCup ? 'Mọi người' : 'Chỉ người có mã'}`;
+  openMenu(`<h2>Giải đấu</h2><p class="lead">Mỗi người một ô, thua một trận là dừng. Ai cũng xem được nhánh đấu.</p><p class="status" role="status">${note}</p>
+    <form class="join"><input aria-label="Mã giải" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="MÃ GIẢI"><button>Vào giải</button></form><div class="opens" aria-live="polite"></div>`, [
+    { text: 'Lập giải 4 người', go: () => pickCup({ t: 'cup-new', size: 4, open: openCup, key: newKey() }) },
+    { text: 'Lập giải 8 người', go: () => pickCup({ t: 'cup-new', size: 8, open: openCup, key: newKey() }) },
+    { text: who(), go: b => { openCup = !openCup; b.textContent = who(); } },
+    { text: 'Quay lại', go: () => onlineMenu() },
+  ], { back: onlineMenu });
+  const box = $<HTMLInputElement>('.join input'), opens = $('.opens');
+  $('.join').onsubmit = e => { e.preventDefault(); const code = box.value.trim().toUpperCase(); if (/^[A-Z2-9]{5}$/.test(code)) joinCup(code); else box.select(); };
+  // danh sách giải đang chờ người, hỏi lại vài giây một lần khi còn ở màn hình này
+  const me: Online = link = new Online({ t: 'cups' }, picks[0], myName, {
+    waiting() {}, match() {}, packet() {}, again() {}, gone() {}, trouble: () => { if (link === me && opens.isConnected) opens.textContent = LOBBY_DOWN; },
+    cups: list => {
+      if (link !== me || !opens.isConnected) return;
+      const at = (document.activeElement as HTMLElement | null)?.dataset.code;
+      opens.innerHTML = list.length ? `<h3>Giải đang chờ người</h3>${list.map(c => `<button data-code="${c.code}"><b>${esc(cleanName(c.by) || 'Khách')}</b> ${c.n}/${c.size} người</button>`).join('')}` : '';
+      opens.querySelectorAll<HTMLButtonElement>('button').forEach(b => { b.onclick = () => joinCup(b.dataset.code!); if (b.dataset.code === at) b.focus(); });
+    },
+  });
+  const ask = window.setInterval(() => { if (link !== me || !opens.isConnected) { clearInterval(ask); if (link === me) hangUp(); } else if (!document.hidden) me.askCups(); }, 4000);
+}
+function joinCup(code: string) { pickCup({ t: 'cup-in', code, key: newKey() }); }
+function pickCup(want: Extract<Want, { key: string }>) { hangUp(); selectMenu('online', level, 0, () => enterCup(want), () => cupsMenu()); }
+function enterCup(want: Extract<Want, { t: 'cup-new' | 'cup-in' }>) {
+  hangUp(); start('demo'); cupUp = true;
+  if (want.t === 'cup-in') keepCup(want.code, want.key, picks[0]);
+  openMenu('<h2>Giải đấu</h2><p class="status" role="status">Đang kết nối…</p>', [{ text: 'Hủy', go: () => cupsMenu() }], { back: cupsMenu });
+  const me: Online = link = new Online(want, picks[0], myName, {
+    waiting() {}, again() {}, gone() {},
+    packet: p => { if (link === me && session) { heard = performance.now(); session.receive(p); } },
+    line: up => { if (link !== me || up === cupUp) return; cupUp = up; drawCup(); },
+    cup: v => {
+      if (link !== me) return;
+      const first = !cup, was = cup && myGame(cup) >= 0 ? cup.games[myGame(cup)].st : ''; cup = v; cupAt = performance.now();
+      keepCup(v.code, want.key, v.you === null ? picks[0] : (v.slots[v.you]!.char as CharId));
+      if (first) { history.replaceState(null, '', location.pathname + location.search); cupMenu(); }
+      cupStep();
+      if (link === me && document.hidden && was !== 'call' && myGame(v) >= 0 && v.games[myGame(v)].st === 'call') document.title = '⚔ Tới trận của bạn!';
+      drawCup();
+    },
+    match: (side, chars, names, game) => {
+      if (link !== me || !game) return;
+      report = null; match = { side, chars, names, cup: game, next: [...chars], epoch: 1 + game.g * 10 + game.n, mine: false, theirs: false }; startOnline();
+    },
+    trouble: why => {
+      if (link !== me) return;
+      cupsMenu({ code: 'Không tìm thấy giải này. Kiểm tra lại mã nhé.', version: 'Giải này dùng bản game khác. Tải lại trang rồi thử lại.', lobby: LOBBY_DOWN, full: 'Đang có quá nhiều giải. Thử lại sau ít phút.', moved: 'Bạn đã vào giải này ở một cửa sổ khác.', over: 'Giải đã đóng.' }[why]);
+    },
+  });
+}
+/** so trận mình đang đấu với điều máy chủ biết */
+function cupStep() {
+  const v = cup!, m = match?.cup;
+  if (session && m) {
+    const g = v.games[m.g];
+    if (g.st === 'live' && g.redo === m.n) {
+      if (report && g.claim[match!.side] === null) sendReport();
+      return;
+    }
+    // máy chủ đã chốt trận này (đối thủ nhận thua, bỏ cuộc) hoặc cho đấu lại
+    const told = !!report, side = match!.side; session = null; netBox.hidden = true; link!.hang();
+    if (g.st === 'done' && !told) cupResult(g.win === side, g.score, g.how === 'walk' && g.win === side); else if (g.st !== 'done') cupMenu();
+    return;
+  }
+  // trận của mình đang chạy mà máy này không còn giữ trận đó (vừa tải lại trang): báo hỏng để đấu lại
+  const i = myGame(v), g = v.games[i];
+  if (g?.st === 'live' && g.claim[g.p[0] === v.you ? 0 : 1] === null) setTimeout(() => { const h = cup?.games[i]; if (!session && cup?.code === v.code && h?.st === 'live' && h.redo === g.redo) link?.cup({ t: 'cup-end', g: i, n: g.redo, win: -1 }); }, 1500);
+}
+function sendReport() { link?.cup({ t: 'cup-end', ...report! }); }
+/** hết trận hoặc trận hỏng: báo cho máy chủ. Trận vẫn chạy ngầm để đối thủ nhận nốt những phím cuối */
+function endCupGame(win: number) {
+  if (report) return;
+  report = { ...match!.cup!, win, ...(win >= 0 && sim.phase === 'matchEnd' ? { score: [sim.f[0].wins, sim.f[1].wins] as [number, number] } : {}) }; sendReport();
+}
+function cupResult(won: boolean, score: [number, number] | null, walk = false) {
+  say(''); const side = match!.side, last = match!.cup!.g === cup!.games.length - 1;
+  openMenu(`<h1>${won ? (last ? 'Vô địch!' : 'Bạn thắng!') : 'Bạn thua'}</h1><p class="lead">${walk ? 'Đối thủ đã bỏ cuộc.' : score ? `Tỉ số ${score[side]} – ${score[1 - side]}` : ''}</p>`, [{ text: 'Xem nhánh đấu', go: cupMenu }], { back: cupMenu });
+  const panel = menu.firstElementChild; setTimeout(() => { if (panel?.isConnected && cup) cupMenu(); }, 5000);
+}
+/** màn hình nhánh đấu */
+function cupMenu() {
+  if (!cup) return;
+  if (!session && mode !== 'demo') start('demo');
+  paused = false; say(''); shownCup = ''; closeMenu(); drawCup(true);
+}
+let shownCup = '';
+/** vẽ lại khi có tin mới, chỉ khi đang mở màn hình nhánh đấu; giữ nguyên nút đang trỏ */
+function drawCup(fresh = false) {
+  const v = cup; if (!v || !fresh && !menu.querySelector('.cup')) return;
+  const url = `${location.origin}${location.pathname}#giai=${v.code}`, i = myGame(v), g = v.games[i], side = g?.p[0] === v.you ? 0 : 1, w = champion(v), n = v.slots.filter(s => s).length;
+  const change = { text: 'Đổi nhân vật', go: () => { picks[0] = v.slots[v.you!]!.char as CharId; selectMenu('online', level, 0, () => { link?.cup({ t: 'cup-char', char: picks[0] }); cupMenu(); }, cupMenu); } };
+  const items: Item[] = [
+    ...(g?.st === 'call' && !g.ok[side] ? [{ text: 'Sẵn sàng', go: () => link?.cup({ t: 'cup-ok' }) }] : []),
+    ...(v.stage === 'open' && v.host === v.you && n > 1 && n < v.size ? [{ text: `Bắt đầu luôn với ${n} người`, go: () => link?.cup({ t: 'cup-go' }) }] : []),
+    ...(v.stage === 'open' && onTouch() && navigator.share ? [{ text: 'Gửi lời mời', go: () => { navigator.share({ title: 'Võ Đài Việt', text: `Vào giải đấu với mình! Mã giải: ${v.code}`, url }).catch(() => {}); } }] : []),
+    ...(v.stage === 'open' ? [{ text: 'Chép đường dẫn mời', go: (b: HTMLButtonElement) => { navigator.clipboard?.writeText(url).then(() => { b.textContent = 'Đã chép!'; }, () => { b.textContent = url; }); } }] : []),
+    ...(v.you !== null && (v.stage === 'open' || g && g.st !== 'live') ? [change] : []),
+    { text: v.stage === 'done' ? 'Về sảnh online' : 'Rời giải', go: leaveCup },
+  ];
+  const sign = items.map(t => t.text).join('|') + v.stage, on = document.activeElement as HTMLElement | null, seatAt = on?.dataset.slot;
+  if (sign !== shownCup) {
+    const label = on?.closest('.list') ? on.textContent : '';
+    shownCup = sign;
+    openMenu(`<div class="cup"><header><h2>${v.stage === 'done' && w !== null ? `Nhà vô địch: ${esc(nameIn(v, w))}` : `Giải ${v.size} người`}</h2>${v.stage === 'open' ? `<p>Mã giải <b class="code">${v.code}</b></p>` : ''}</header><p class="status" role="status"></p><div class="tree"></div></div>`, items, { wide: true, back: leaveCup });
+    if (label) [...menu.querySelectorAll<HTMLButtonElement>('.list button')].find(b => b.textContent === label)?.focus({ preventScroll: true });
+  }
+  $('.cup .tree').innerHTML = bracketHtml(v);
+  menu.querySelectorAll<HTMLButtonElement>('.seat.free').forEach(b => { b.onclick = () => link?.cup({ t: 'cup-seat', slot: Number(b.dataset.slot) }); if (b.dataset.slot === seatAt) b.focus({ preventScroll: true }); });
+  cupClock();
+}
+function cupClock() {
+  const box = menu.querySelector('.cup .status'); if (!box || !cup) return;
+  const text = cupUp ? statusText(cup, performance.now() - cupAt) : 'Mất kết nối, đang nối lại…';
+  if (box.textContent !== text) box.textContent = text;
+}
+setInterval(cupClock, 250);
+// đối thủ đã báo kết quả mà bên này vẫn đang đấu thật thì xin khoan chốt
+setInterval(() => { const m = match?.cup, g = m && cup?.games[m.g]; if (session && g?.st === 'live' && !report && g.claim[1 - match!.side] !== null && performance.now() - heard < 2000) link?.cup({ t: 'cup-still' }); }, 5000);
+function leaveCup() {
+  if (!cup || !alive(cup)) return onlineMenu();
+  shownCup = '';
+  openMenu('<h2>Rời giải?</h2><p class="lead">Bạn đang còn trong giải. Rời bây giờ là bị xử thua.</p>', [{ text: 'Ở lại', go: cupMenu }, { text: 'Rời giải', go: () => onlineMenu() }], { back: cupMenu });
+}
+
 function whenSeen(f: () => void) {
   if (!document.hidden) return f();
   document.addEventListener('visibilitychange', function on() { if (!document.hidden) { document.removeEventListener('visibilitychange', on); f(); } });
@@ -314,6 +486,7 @@ function waitMenu(want: Want, code: string | undefined, text: string) {
 function startOnline() {
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
   match!.mine = match!.theirs = false; heard = performance.now(); acc = 0;
+  setPlace(PLACE_IDS[(CHAR_IDS.indexOf(match!.chars[0]) + CHAR_IDS.indexOf(match!.chars[1]) + match!.epoch) % PLACE_IDS.length]);
   session = null; start('online'); session = new Rollback(sim, match!.side, match!.epoch);
   note(match!.side, 'Bạn ở bên này!');
   if (document.hidden) document.title = '⚔ Đã có đối thủ!';
@@ -341,9 +514,14 @@ function opponentLeft() {
 let lineAt = 0;
 function watchLine(now: number) {
   if (!session || !link) return;
-  if (session.desync) { onlineMenu('Hai máy tính ra kết quả khác nhau nên trận đấu bị hủy, không tính thua ai. Cả hai tải lại trang rồi thử lại.'); return; }
+  if (match?.cup) {
+    // đã báo kết quả thì chỉ chờ máy chủ chốt
+    const quiet = performance.now() - heard, away = document.hidden || performance.now() < awayUntil;
+    if (!report && (session.desync || quiet > NET_LOST)) { endCupGame(session.desync || away ? -1 : match.side); cupMenu(); }
+    if (report) { netBox.hidden = true; return; }
+  } else if (session.desync) { onlineMenu('Hai máy tính ra kết quả khác nhau nên trận đấu bị hủy, không tính thua ai. Cả hai tải lại trang rồi thử lại.'); return; }
   const quiet = performance.now() - heard;
-  if (quiet > NET_LOST) return opponentLeft();
+  if (quiet > NET_LOST && !match?.cup) return opponentLeft();
   if (mode === 'select') { netBox.hidden = true; return; }
   if (now - lineAt < 400) return; lineAt = now;
   netBox.hidden = false; netBox.classList.toggle('bad', quiet > 1200);
@@ -381,7 +559,7 @@ function selectMenu(m: 'cpu' | 'duo' | 'train' | 'online', lv: Level = level, wh
     <div class="chosen tc"><button class="leave">Quay lại</button><div class="info"></div><button class="take"></button></div>
     <p class="hint kb">Chọn bằng ← → và Enter. Esc để quay lại.</p></div>`;
   goBack(back);
-  const next = () => (then ? then() : who ? start(m as Mode, lv) : selectMenu(m, lv, 1));
+  const next = () => (then ? then() : who ? placeMenu(() => start(m as Mode, lv), () => selectMenu(m, lv, 1)) : selectMenu(m, lv, 1));
   menu.querySelectorAll<HTMLButtonElement>('.card').forEach(b => {
     const id = b.dataset.id as CharId | undefined;
     if (id) { b.onfocus = () => { if (picks[who] !== id) show(id); }; b.onpointerenter = e => { if (e.pointerType !== 'touch') b.onfocus!(e); }; }
@@ -395,10 +573,37 @@ function selectMenu(m: 'cpu' | 'duo' | 'train' | 'online', lv: Level = level, wh
   menu.querySelector<HTMLButtonElement>(`[data-id=${picks[who]}]`)!.focus({ preventScroll: true });
 }
 
+/** dựng sân mới mất một nhịp, đừng tính là máy yếu */
+function setPlace(id: PlaceId) { if (view.place !== id) { view.setPlace(id); slow = -2; } }
+/** chọn sân: trỏ tới đâu cảnh đổi tới đó */
+function placeMenu(then: () => void, leave: () => void) {
+  const was = view.place;
+  const show = (id: PlaceId) => {
+    setPlace(id);
+    menu.querySelectorAll<HTMLElement>('.card').forEach(b => b.classList.toggle('now', b.dataset.id === id));
+    menu.querySelector('.take')!.textContent = `Chọn ${PLACES[id].name}`; menu.querySelector('.info')!.textContent = PLACES[id].about;
+  };
+  const take = () => { home = view.place; try { localStorage.setItem(PLACE, home); } catch { /* chỉ giữ trong phiên này */ } then(); };
+  menu.innerHTML = `<div class="select"><h2>Chọn sân đấu</h2>
+    <div class="list cards places">${PLACE_IDS.map(id => `<button class="card" data-id="${id}"><strong>${PLACES[id].name}</strong><em>${PLACES[id].about}</em></button>`).join('')}
+      <button class="card any"><strong>?</strong><em>Ngẫu nhiên</em></button></div>
+    <div class="chosen tc"><button class="leave">Quay lại</button><div class="info"></div><button class="take"></button></div>
+    <p class="hint kb">Chọn bằng ← → và Enter. Esc để quay lại.</p></div>`;
+  const back = () => { setPlace(was); leave(); };
+  goBack(back);
+  menu.querySelectorAll<HTMLButtonElement>('.card').forEach(b => {
+    const id = b.dataset.id as PlaceId | undefined;
+    if (id) { b.onfocus = () => show(id); b.onpointerenter = e => { if (e.pointerType !== 'touch') show(id); }; }
+    b.onclick = () => { if (id && onTouch()) return show(id); show(id ?? PLACE_IDS[Math.floor(Math.random() * PLACE_IDS.length)]); take(); };
+  });
+  menu.querySelector<HTMLButtonElement>('.take')!.onclick = take; menu.querySelector<HTMLButtonElement>('.leave')!.onclick = back;
+  show(was); menu.querySelector<HTMLButtonElement>(`[data-id=${was}]`)!.focus({ preventScroll: true });
+}
+
 function pauseMenu() {
   if (mode === 'online') { // trận online không dừng được
     openMenu('<h2>Trận đang diễn ra</h2><p class="lead">Đấu online không tạm dừng được, đối thủ vẫn đánh tiếp.</p>', [
-      { text: 'Đấu tiếp', go: resume }, musicItem(), voiceItem(), { text: 'Rời trận', go: () => onlineMenu() },
+      { text: 'Đấu tiếp', go: resume }, musicItem(), voiceItem(), match?.cup ? { text: 'Bỏ giải', go: leaveCup } : { text: 'Rời trận', go: () => onlineMenu() },
     ], { back: resume });
     return;
   }
@@ -407,6 +612,7 @@ function pauseMenu() {
     { text: 'Tiếp tục', go: resume },
     { text: mode === 'train' ? 'Về vị trí đầu' : 'Đấu lại', go: () => start(mode) },
     { text: 'Chọn nhân vật', go: () => selectMenu(mode as 'cpu' | 'duo' | 'train', level) },
+    { text: 'Đổi sân đấu', go: () => placeMenu(resume, pauseMenu) },
     { text: 'Cách chơi', go: () => help(pauseMenu) },
     ...keyItem(pauseMenu),
     { text: 'Đồ họa', go: () => gfxMenu(pauseMenu) },
@@ -418,9 +624,10 @@ function pauseMenu() {
 }
 function resume() { paused = false; closeMenu(); clearInput(); inputDelay = 8; }
 function matchMenu(w: 0 | 1) {
+  if (mode === 'online' && match?.cup) { if (!report) { endCupGame(w); cupResult(w === match.side, report!.score ?? null); } return; }
   if (mode === 'online' && match) {
     say('');
-    openMenu(`<h1>${w === match.side ? 'Bạn thắng!' : 'Bạn thua'}</h1><p class="lead">Tỉ số ${sim.f[match.side].wins} – ${sim.f[1 - match.side].wins}</p><p class="status" role="status">${match.mine ? 'Đang chờ đối thủ đồng ý đấu lại…' : match.theirs ? `Đối thủ muốn đấu lại bằng ${CHARS[match.next[1 - match.side]].name}!` : ''}</p>`, [
+    openMenu(`<h1>${w === match.side ? 'Bạn thắng!' : 'Bạn thua'}</h1><p class="lead">Tỉ số ${sim.f[match.side].wins} – ${sim.f[1 - match.side].wins}</p><p class="status" role="status">${match.mine ? 'Đang chờ đối thủ đồng ý đấu lại…' : match.theirs ? `${esc(match.names[1 - match.side] || 'Đối thủ')} muốn đấu lại bằng ${CHARS[match.next[1 - match.side]].name}!` : ''}</p>`, [
       ...(match.mine ? [] : [{ text: 'Đấu lại', go: () => askAgain(match!.chars[match!.side]) }, { text: 'Chọn nhân vật khác', go: changeFighter }]),
       { text: 'Tìm đối thủ khác', go: () => search({ t: 'queue' }) },
       { text: 'Về trình đơn chính', go: () => { hangUp(); mainMenu(); } },
@@ -454,7 +661,6 @@ function autoQuality(dt: number) {
   if (slow > 2.5) { slow = -2; view.setQuality((view.quality - 1) as Quality); }
 }
 
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
 let capture: { profile: Profile; action: Action; from: () => void } | null = null;
 /** bảng đổi phím; at = ô cần giữ tiêu điểm sau khi vẽ lại */
@@ -516,7 +722,7 @@ listen(code => {
   const move = { ArrowDown: 3, KeyS: 3, ArrowUp: -3, KeyW: -3, ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1 }[code];
   if (move && at >= 0 && (grid[at + move] || Math.abs(move) === 1)) { grid[at + move]?.focus(); return true; }
   const btns = [...menu.querySelectorAll<HTMLButtonElement>('.list button')], i = btns.indexOf(document.activeElement as HTMLButtonElement);
-  if (menu.querySelector('.cards') && (code === 'ArrowLeft' || code === 'KeyA' || code === 'ArrowRight' || code === 'KeyD')) {
+  if (menu.querySelector('.cards, .cup') && (code === 'ArrowLeft' || code === 'KeyA' || code === 'ArrowRight' || code === 'KeyD')) {
     btns[(i + (code === 'ArrowLeft' || code === 'KeyA' ? btns.length - 1 : 1)) % btns.length].focus(); return true;
   }
   // rời bảng phím xuống danh sách nút, hoặc từ nút đầu đi ngược lên bảng
@@ -567,11 +773,15 @@ function loop(now: number) {
   if (mode !== 'demo' && mode !== 'select') drawHud(dt);
   requestAnimationFrame(loop);
 }
+const kept = savedCup(); // mainMenu() sẽ xóa
 start('demo');
 mainMenu();
 // mở từ đường dẫn mời của bạn bè
 const invite = /^#phong=([A-Za-z2-9]{5})$/.exec(location.hash);
-if (invite && onlineReady) pickFor({ t: 'join', code: invite[1].toUpperCase() });
+if (invite && onlineReady) nameMenu(() => pickFor({ t: 'join', code: invite[1].toUpperCase() }), mainMenu);
+const called = /^#giai=([A-Za-z2-9]{5})$/.exec(location.hash)?.[1].toUpperCase(), seatKept = kept && (!called || called === kept.code) ? kept : null;
+if (onlineReady && seatKept) { picks[0] = seatKept.char; enterCup({ t: 'cup-in', code: seatKept.code, key: seatKept.key }); }
+else if (onlineReady && called) nameMenu(() => joinCup(called), mainMenu);
 requestAnimationFrame(loop);
 
 // tiện gỡ lỗi khi chạy `npm run dev`

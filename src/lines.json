@@ -6,7 +6,7 @@
   "bay": { "pick": "Nam Huỳnh Đạo, xin mời.", "atk1": "Hây da!", "atk2": "Nội công!", "hurt1": "Ối!", "hurt2": "Khá lắm!", "counter": "Phản đòn!", "escape": "Gỡ đòn!", "S": "Siết đai!", "X": "Tam điện!", "call": "Đồ đệ đâu!", "jolt": "Giật ngược!", "ko": "Ôi, ta thua rồi!", "win": "Con còn phải luyện nhiều." },
   "kha": { "pick": "Anh em ơi, lên sàn!", "atk1": "Đỡ nè!", "atk2": "Quạt nè!", "hurt1": "Ui da!", "hurt2": "Ái da!", "counter": "Phản đòn!", "escape": "Buông ra coi!", "S": "Ăn tỏi nè!", "X": "Ha ha ha! Trúng rồi!", "call": "Ta lăng tà lăng! Ta lăng tà lăng!", "ko": "Anh em ơi, cứu!", "win": "Quá là đẳng cấp!" },
   "ken": { "pick": "Giu gít su, xin chào!", "atk1": "Hây da!", "atk2": "Bắt được rồi!", "hurt1": "Ối!", "hurt2": "Đau quá!", "counter": "Phản đòn!", "escape": "Gỡ đòn!", "S": "Bẻ tay!", "X": "Siết cổ!", "ko": "Tôi chịu thua!", "win": "Íp bông! Thắng rồi!" },
-  "ong": { "pick": "Để ông nằm cái đã.", "atk1": "Gậy nè con!", "atk2": "Hây da!", "hurt1": "Ối giời ơi!", "hurt2": "Ui cái lưng!", "counter": "Phản đòn!", "escape": "Buông ông ra!", "S": "Võng lao!", "X": "Đánh túi bụi!", "call": "Chú tiểu đâu, lên!", "miss": "Hụt rồi!", "ko": "Ối giời ơi, cái võng!", "win": "Thôi, ông nằm tiếp đây." },
+  "ong": { "pick": "Để ông nằm cái đã.", "atk1": "Gậy nè con!", "atk2": "Hây da!", "hurt1": "Ối giời ơi!", "hurt2": "Ui cái lưng!", "counter": "Phản đòn!", "escape": "Buông ông ra!", "S": "Gậy ông đập lưng mày!", "X": "Đánh túi bụi!", "call": "Chú tiểu đâu, lên!", "miss": "Hụt rồi!", "ko": "Ối giời ơi, cái võng!", "win": "Thôi, ông nằm tiếp đây." },
   "dode": { "yes": "Dạ, có!" },
   "sude": { "yes": "Mô Phật, có chúng con đây!", "beat": "Đánh nè! Đánh nè!" },
   "de": { "yes": "Có em đây anh!" },

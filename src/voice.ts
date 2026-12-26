@@ -36,6 +36,7 @@ export function cues(sim: Sim, dice: () => number = Math.random): Cue[] {
     else if (e.type === 'bike') { if (e.what === 'whistle') line(e.who, 'call', 0.65); else if (e.what === 'go') line(e.who, 'go'); }
     else if (e.type === 'swing') { const s = sim.f.findIndex(f => f.state === 'attack'); if (s >= 0) grunt(s as 0 | 1, 'atk', e.heavy ? 0.45 : 0.12); }
     else if (e.type === 'lock') { if (e.what === 'snap') grunt((1 - e.who) as 0 | 1, 'hurt', 1); }
+    else if (e.type === 'cane') { if (e.what === 'whack') grunt((1 - e.who) as 0 | 1, 'hurt', e.last ? 1 : 0.6); }
     else if (e.type === 'hit' && sim.last) {
       const a = sim.last.attacker;
       if (sim.last.result === 'counter') line(a, 'counter');

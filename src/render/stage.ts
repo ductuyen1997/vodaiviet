@@ -1,30 +1,30 @@
-/** Võ đài "Sân đình": sàn gạch bát, đình mái cong, đèn lồng, cờ hội, cây, khán giả. */
+/** Khung chung của mọi sân đấu (trời, đèn, sàn đài, khán giả) và sân đầu tiên: "Sân đình". */
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { RING } from '../sim/sim';
 import { join, link, loft, place, smooth } from './shapes';
 import * as tx from './textures';
 
-const std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ roughness: 0.9, ...o });
+export const std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ roughness: 0.9, ...o });
 const SUN = new THREE.Vector3(-0.55, 0.3, -0.78).normalize();
-const GROUND = -1.05;
+export const GROUND = -1.05;
 
-const SKY = `varying vec3 p; uniform float time; uniform float clouds;
+const SKY = `varying vec3 p; uniform float time; uniform float clouds; uniform float disc; uniform float cover; uniform vec3 low; uniform vec3 mid; uniform vec3 high; uniform vec3 zenith; uniform vec3 glow; uniform vec3 shade; uniform vec3 bright;
 float h(vec2 v){ return fract(sin(dot(v,vec2(127.1,311.7)))*43758.5453); }
 float n(vec2 v){ vec2 i=floor(v),f=fract(v); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
 float fbm(vec2 v){ float s=0.,a=.5; for(int i=0;i<5;i++){ s+=a*n(v); v=v*2.03+vec2(17.,9.); a*=.5; } return s; }
 void main(){ vec3 d=normalize(p); float y=d.y, s=max(0.,dot(d,vec3(${SUN.toArray().map(v => v.toFixed(4)).join(',')})));
-  vec3 c=mix(vec3(.98,.60,.32),vec3(.95,.76,.56),smoothstep(-.02,.13,y)); c=mix(c,vec3(.38,.60,.74),smoothstep(.09,.5,y)); c=mix(c,vec3(.15,.33,.55),smoothstep(.45,1.,y));
-  c+=vec3(1.,.62,.28)*(pow(s,7.)*.2+pow(s,60.)*.3)+vec3(1.,.85,.6)*smoothstep(.9992,.9996,s)*3.;
-  if(clouds>0.&&y>.015){ vec2 q=d.xz/(y+.12)*1.3+time*.006; float f=fbm(q), k=smoothstep(.5,.78,f)*smoothstep(.015,.16,y);
-    float lit=smoothstep(0.,.25,f-fbm(q+vec2(.12,.16))+.1); c=mix(c,mix(vec3(.62,.50,.52),vec3(1.12,.92,.74),lit)+vec3(.5,.28,.1)*pow(s,6.),k*.85); }
+  vec3 c=mix(low,mid,smoothstep(-.02,.13,y)); c=mix(c,high,smoothstep(.09,.5,y)); c=mix(c,zenith,smoothstep(.45,1.,y));
+  c+=glow*(pow(s,7.)*.2+pow(s,60.)*.3)+vec3(1.,.85,.6)*smoothstep(.9992,.9996,s)*3.*disc;
+  if(clouds>0.&&y>.015){ vec2 q=d.xz/(y+.12)*1.3+time*.006; float f=fbm(q), k=smoothstep(cover,cover+.28,f)*smoothstep(.015,.16,y);
+    float lit=smoothstep(0.,.25,f-fbm(q+vec2(.12,.16))+.1); c=mix(c,mix(shade,bright,lit)+glow*.5*pow(s,6.),k*.85); }
   gl_FragColor=vec4(c,1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
 
 /** mái bốn phía, bốn góc hất cong lên, có toạ độ để lợp ngói */
-function roof(w: number, d: number, h: number, mat: THREE.Material) {
+export function roof(w: number, d: number, h: number, mat: THREE.Material) {
   const N = 28, R = 10, pos: number[] = [], uv: number[] = [], idx: number[] = [];
   const side = (ax: number, az: number, bx: number, bz: number, rx0: number, rx1: number) => {
     const base = pos.length / 3, len = Math.hypot(bx - ax, bz - az);
@@ -44,69 +44,201 @@ function roof(w: number, d: number, h: number, mat: THREE.Material) {
   return m;
 }
 
-interface Person { x: number; y: number; z: number; rot: number; s: number; seed: number }
+interface Person { x: number; y: number; z: number; rot: number; s: number; seed: number; row: number }
+type RGB = [number, number, number];
+/** bầu trời, đèn và chất liệu đài của một sân */
+export interface Mood {
+  sky: { low: RGB; mid: RGB; high: RGB; zenith: RGB; glow: RGB; shade: RGB; bright: RGB; clouds: number; cover: number; disc: number };
+  below: number; fog: [number, number, number]; env: number;
+  hemi: [number, number, number]; sun: [number, number]; rim: [number, number];
+  floor: () => { color: HTMLCanvasElement; height: HTMLCanvasElement }; gloss: number; edge: string; base: string;
+}
 
-export class Stage {
+/** các phần của một người đứng xem, tay chắp trước ngực */
+export const SHIRT = () => join([loft(smooth([[0.72, 0.18, 0.13], [0.9, 0.17, 0.12], [1.12, 0.185, 0.12], [1.28, 0.2, 0.115], [1.37, 0.13, 0.085], [1.4, 0.05, 0.05]]), 14), ...[-1, 1].flatMap(s => [link([s * 0.185, 1.29, 0], [s * 0.24, 1.05, 0.06], 0.058), link([s * 0.24, 1.05, 0.06], [s * 0.07, 1.12, 0.25], 0.05)])]);
+export const PANTS = () => join([-1, 1].map(s => loft([[0, 0.075, 0.1], [0.4, 0.07, 0.075], [0.78, 0.1, 0.11]], 10).translate(s * 0.09, 0, 0)));
+export const FACE = () => join([loft(smooth([[1.36, 0.05, 0.05], [1.43, 0.045, 0.05], [1.47, 0.062, 0.075], [1.56, 0.082, 0.095], [1.64, 0.074, 0.088], [1.69, 0.02, 0.02]]), 14), place(new THREE.SphereGeometry(0.016, 6, 5), 0, 1.54, 0.1), ...[-1, 1].map(s => new THREE.SphereGeometry(0.042, 8, 6).translate(s * 0.035, 1.13, 0.28))]);
+export const HAIR = () => join([loft(smooth([[1.5, 0.086, 0.06, 0, -0.045], [1.58, 0.092, 0.085, 0, -0.025], [1.66, 0.082, 0.092, 0, -0.008], [1.715, 0.02, 0.02, 0, -0.01]]), 14), ...[-1, 1].map(s => new THREE.SphereGeometry(0.009, 6, 5).translate(s * 0.03, 1.565, 0.092))]);
+
+export abstract class Stage {
   readonly group = new THREE.Group();
-  readonly sun = new THREE.DirectionalLight(0xffd3a0, 3.4);
+  readonly sun: THREE.DirectionalLight;
+  protected dome: THREE.Mesh;
   private sky: THREE.ShaderMaterial;
-  private flags: { mesh: THREE.Mesh; base: Float32Array; seed: number }[] = [];
-  private crowd: THREE.InstancedMesh[] = [];
-  private people: Person[] = [];
-  private hats!: THREE.InstancedMesh;
-  private lanterns!: THREE.InstancedMesh;
-  private lanternAt: THREE.Vector3[] = [];
-  private petals!: THREE.InstancedMesh;
+  private envMap: THREE.Texture;
+  protected flags: { mesh: THREE.Mesh; base: Float32Array; seed: number }[] = [];
+  /** quần áo, tóc, mũ, giáo…: mỗi món một lưới dùng chung cho những người nào mang nó */
+  private worn: { mesh: THREE.InstancedMesh; who: number[] }[] = [];
+  protected people: Person[] = [];
+  private lanterns: THREE.InstancedMesh | null = null;
+  protected lanternAt: THREE.Vector3[] = [];
+  private petals: THREE.InstancedMesh | null = null;
   private petalAt: { p: THREE.Vector3; seed: number }[] = [];
+  /** cột, hàng rào…: đứng chắn giữa máy quay và võ đài thì ẩn đi */
+  protected blockers: { o: THREE.Object3D; x: number; z: number; r: number }[] = [];
+  protected moving: ((time: number) => void)[] = [];
   private excite = 0;
 
-  constructor(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
-    const g = this.group;
-    scene.add(g);
-    scene.fog = new THREE.Fog(0xe9b98a, 24, 95);
-
-    this.sky = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { time: { value: 0 }, clouds: { value: 1 } }, vertexShader: 'varying vec3 p; void main(){ p=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: SKY });
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(200, 32, 20), this.sky); dome.frustumCulled = false;
+  constructor(renderer: THREE.WebGLRenderer, private mood: Mood) {
+    const g = this.group, k = mood.sky, V = (c: RGB) => ({ value: new THREE.Vector3(...c) });
+    this.sky = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { time: { value: 0 }, clouds: { value: k.clouds }, cover: { value: k.cover }, disc: { value: k.disc }, low: V(k.low), mid: V(k.mid), high: V(k.high), zenith: V(k.zenith), glow: V(k.glow), shade: V(k.shade), bright: V(k.bright) }, vertexShader: 'varying vec3 p; void main(){ p=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: SKY });
+    const dome = this.dome = new THREE.Mesh(new THREE.SphereGeometry(200, 32, 20), this.sky); dome.frustumCulled = false;
 
     // ánh sáng phản chiếu lấy từ chính bầu trời này
-    const env = new THREE.Scene(), below = new THREE.Mesh(new THREE.CircleGeometry(190, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x8a5a3a })); below.position.y = -4;
+    const env = new THREE.Scene(), below = new THREE.Mesh(new THREE.CircleGeometry(190, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: mood.below })); below.position.y = -4;
     env.add(dome, below);
     const pm = new THREE.PMREMGenerator(renderer);
-    scene.environment = pm.fromScene(env, 0.02).texture; scene.environmentIntensity = 0.62; pm.dispose();
+    this.envMap = pm.fromScene(env, 0.02).texture; pm.dispose();
     g.add(dome);
 
-    scene.add(new THREE.HemisphereLight(0xbfd6ea, 0x9a6644, 0.85));
-    const sun = this.sun; sun.position.set(-7, 11, 7); sun.castShadow = true;
+    g.add(new THREE.HemisphereLight(...mood.hemi));
+    const sun = this.sun = new THREE.DirectionalLight(...mood.sun); sun.position.set(-7, 11, 7); sun.castShadow = true;
     Object.assign(sun.shadow.camera, { left: -8.5, right: 8.5, top: 8.5, bottom: -8.5, near: 1, far: 34 });
     sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.025; sun.shadow.radius = 3;
-    scene.add(sun);
-    const rim = new THREE.DirectionalLight(0xff9a54, 1.7); rim.position.copy(SUN).multiplyScalar(20); scene.add(rim);
-
-    this.arena(); this.halls(); this.dressing(); this.nature(); this.audience();
+    g.add(sun);
+    const rim = new THREE.DirectionalLight(...mood.rim); rim.position.copy(SUN).multiplyScalar(20); g.add(rim);
+    this.arena();
   }
+
+  /** đưa sân này lên cảnh, thay cho sân cũ */
+  enter(scene: THREE.Scene) {
+    if (!this.group.parent) scene.add(this.group);
+    this.group.visible = true;
+    scene.fog = new THREE.Fog(...this.mood.fog); scene.environment = this.envMap; scene.environmentIntensity = this.mood.env;
+  }
+  leave() { this.group.visible = false; }
 
   setShadow(size: number) {
     this.sun.shadow.mapSize.set(size, size); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null;
   }
 
-  private mesh(geo: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0, parent: THREE.Object3D = this.group) {
+  protected mesh(geo: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0, parent: THREE.Object3D = this.group) {
     const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; parent.add(o); return o;
   }
 
   private arena() {
-    const f = tx.floor(), S = RING * 2 + 0.3;
-    const top = this.mesh(new THREE.PlaneGeometry(S, S).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: tx.tex(f.color), bumpMap: tx.tex(f.height, { data: true }), bumpScale: 5, roughness: 0.62 }));
+    const f = this.mood.floor(), S = RING * 2 + 0.3;
+    const top = this.mesh(new THREE.PlaneGeometry(S, S).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: tx.tex(f.color), bumpMap: tx.tex(f.height, { data: true }), bumpScale: 5, roughness: this.mood.gloss }));
     top.castShadow = false;
-    const edge = std({ map: tx.tex(tx.stone('#d8c6a0', 1), { repeat: [5, 1] }) }), base = std({ map: tx.tex(tx.stone('#a2543a', 5), { repeat: [5, 0.5] }), roughness: 0.95 });
+    const edge = std({ map: tx.tex(tx.stone(this.mood.edge, 1), { repeat: [5, 1] }) }), base = std({ map: tx.tex(tx.stone(this.mood.base, 5), { repeat: [5, 0.5] }), roughness: 0.95 });
     this.mesh(new RoundedBoxGeometry(S + 0.12, 0.2, S + 0.12, 3, 0.05), edge, 0, -0.106, 0);
     this.mesh(new THREE.BoxGeometry(S - 0.05, 0.85, S - 0.05), base, 0, -0.62, 0);
     this.mesh(new RoundedBoxGeometry(S + 0.5, 0.2, S + 0.5, 3, 0.05), edge, 0, -0.98, 0);
-    const soil = tx.tex(tx.earth(), { repeat: [26, 26] });
-    const ground = this.mesh(new THREE.CircleGeometry(120, 48).rotateX(-Math.PI / 2), std({ map: soil, bumpMap: soil, bumpScale: 1.5, roughness: 1 }), 0, GROUND, 0);
-    ground.castShadow = false;
     // bốn trụ đá góc đài
     const post = join([new RoundedBoxGeometry(0.34, 0.8, 0.34, 2, 0.04).translate(0, 0.1, 0), new RoundedBoxGeometry(0.44, 0.1, 0.44, 2, 0.03).translate(0, 0.54, 0), loft(smooth([[0.58, 0.1, 0.1], [0.64, 0.17, 0.17], [0.76, 0.18, 0.18], [0.88, 0.09, 0.09], [0.98, 0.01, 0.01]]), 14)]);
     for (const x of [-1, 1]) for (const z of [-1, 1]) this.mesh(post, edge, x * (S / 2 + 0.36), -0.55, z * (S / 2 + 0.36));
+  }
+
+  /** treo đèn lồng ở mọi điểm lanternAt */
+  protected hangLanterns() {
+    const body = loft(smooth([[-0.03, 0.05, 0.05], [-0.06, 0.13, 0.13], [-0.2, 0.22, 0.22], [-0.34, 0.13, 0.13], [-0.37, 0.05, 0.05]]), 16);
+    const glow = tx.tex(tx.paint(256, 64, c => { c.fillStyle = '#ff8a3a'; c.fillRect(0, 0, 256, 64); const g = c.createLinearGradient(0, 0, 0, 64); g.addColorStop(0, 'rgba(90,0,0,.75)'); g.addColorStop(0.5, 'rgba(255,220,120,.5)'); g.addColorStop(1, 'rgba(90,0,0,.75)'); c.fillStyle = g; c.fillRect(0, 0, 256, 64); c.fillStyle = 'rgba(110,8,0,.7)'; for (let i = 0; i < 16; i++) c.fillRect(i * 16, 0, 3, 64); }));
+    this.lanterns = new THREE.InstancedMesh(body, std({ color: 0xc8241a, emissive: 0xffffff, emissiveMap: glow, emissiveIntensity: 1.15, roughness: 0.6 }), this.lanternAt.length);
+    const fringe = new THREE.InstancedMesh(join([loft([[-0.35, 0.055, 0.055], [-0.39, 0.055, 0.055]], 10), loft([[-0.39, 0.02, 0.02], [-0.6, 0.032, 0.032]], 8), loft([[0, 0.05, 0.05], [-0.04, 0.055, 0.055]], 10)]), std({ color: 0xe8b440, roughness: 0.5 }), this.lanternAt.length);
+    fringe.instanceMatrix = this.lanterns.instanceMatrix;
+    this.lanterns.frustumCulled = fringe.frustumCulled = false; this.group.add(this.lanterns, fringe);
+  }
+
+  /** trống lớn đặt ở góc sau đài; s là bên nào */
+  protected drum(s: number, color: string) {
+    const red = std({ map: tx.tex(tx.wood(color), { repeat: [4, 1] }), roughness: 0.35 }), hide = std({ color: 0xe6d1a4, roughness: 0.75 }), gold = std({ color: 0xe0a83a, roughness: 0.3, metalness: 0.75 }), wood = std({ map: tx.tex(tx.wood('#5a2214')), roughness: 0.55 });
+    {
+      const d = new THREE.Group(); d.position.set(s * 7.6, 0.25, -7.2); d.rotation.y = -s * 0.6; this.group.add(d);
+      const shell = loft(smooth([[-0.66, 0.78, 0.78], [-0.35, 0.93, 0.93], [0, 0.98, 0.98], [0.35, 0.93, 0.93], [0.66, 0.78, 0.78]]), 36).rotateX(Math.PI / 2);
+      this.mesh(shell, red, 0, 0, 0, d); this.mesh(new THREE.CylinderGeometry(0.775, 0.775, 1.31, 36).rotateX(Math.PI / 2), hide, 0, 0, 0, d);
+      const studs: THREE.BufferGeometry[] = [];
+      for (const z of [-0.6, 0.6]) for (let i = 0; i < 30; i++) { const a = (i / 30) * Math.PI * 2; studs.push(new THREE.SphereGeometry(0.026, 6, 5).translate(Math.cos(a) * 0.81, Math.sin(a) * 0.81, z)); }
+      this.mesh(join(studs), gold, 0, 0, 0, d); this.mesh(new THREE.TorusGeometry(0.3, 0.02, 6, 30), red, 0, 0, 0.66, d);
+      this.mesh(join([place(new RoundedBoxGeometry(2, 0.16, 0.8, 2, 0.04), 0, -1.12, 0), ...[-0.86, 0.86].flatMap(x => [-0.3, 0.3].map(z => link([x, -1.1, z], [x * 0.9, -0.1, z], 0.075))), link([-0.86, -0.75, 0.3], [0.86, -0.75, 0.3], 0.05), link([-0.86, -0.75, -0.3], [0.86, -0.75, -0.3], 0.05)]), wood, 0, 0, 0, d);
+    }
+  }
+
+  /** cánh hoa, tàn tro hay bụi vàng bay lất phất */
+  protected drift(color: number, n: number, glow = 0) {
+    const r = tx.rng(5), petal = new THREE.SphereGeometry(0.028, 6, 4).scale(1, 0.12, 0.7);
+    this.petals = new THREE.InstancedMesh(petal, std({ color, emissive: glow, emissiveIntensity: 2.5, roughness: 0.6, side: THREE.DoubleSide }), n); this.petals.frustumCulled = false; this.group.add(this.petals);
+    for (let i = 0; i < n; i++) this.petalAt.push({ p: new THREE.Vector3((r() - 0.5) * 18, r() * 6, (r() - 0.5) * 18), seed: r() * 100 });
+  }
+
+  /** ba vòng khán giả quanh đài; skip chừa thêm chỗ trống */
+  protected seat(skip: (x: number, z: number) => boolean = () => false) {
+    const r = tx.rng(77);
+    for (let row = 0; row < 3; row++) for (let i = 0; i < 60; i++) {
+      const a = ((i + row * 0.5) / 60) * Math.PI * 2 + (r() - 0.5) * 0.05, R = 8.8 + row * 0.85 + r() * 0.3, x = Math.cos(a) * R, z = Math.sin(a) * R;
+      if (z > 6.5 && Math.abs(x) < 2) continue; // chừa lối vào
+      if (Math.abs(Math.abs(x) - 7.6) < 1.5 && Math.abs(z + 7.2) < 1.5) continue; // chừa chỗ đặt trống
+      if (skip(x, z)) continue;
+      this.people.push({ x, y: GROUND + row * 0.2, z, rot: Math.atan2(-x, -z) + (r() - 0.5) * 0.3, s: 0.9 + r() * 0.17, seed: r() * 10, row });
+    }
+  }
+  /** cho những người trong who mặc món này, mỗi người một màu trong colors */
+  protected wear(who: number[], geo: THREE.BufferGeometry, m: THREE.MeshStandardMaterialParameters, colors: number[] = []) {
+    const o = new THREE.InstancedMesh(geo, std(m), who.length), c = new THREE.Color(), r = tx.rng(who.length + colors.length * 7);
+    if (colors.length) who.forEach((_, i) => o.setColorAt(i, c.setHex(colors[Math.floor(r() * colors.length)])));
+    o.frustumCulled = false; o.receiveShadow = true; this.group.add(o); this.worn.push({ mesh: o, who });
+  }
+  protected all(f: (p: Person, i: number) => boolean = () => true) { return this.people.flatMap((p, i) => (f(p, i) ? [i] : [])); }
+  /** dân thường: áo, quần, da, tóc, một phần ba đội nón lá */
+  protected folk(who: number[], shirts: number[], pants: number[]) {
+    this.wear(who, SHIRT(), { roughness: 0.9 }, shirts); this.wear(who, PANTS(), { roughness: 0.95 }, pants); this.heads(who);
+    this.wear(who.filter((_, i) => i % 3 === 0), loft([[1.61, 0.27, 0.27], [1.615, 0.275, 0.275], [1.7, 0.15, 0.15], [1.8, 0.004, 0.004]], 24), { map: tx.tex(tx.paint(64, 128, c => { c.fillStyle = '#ead7a2'; c.fillRect(0, 0, 64, 128); c.fillStyle = 'rgba(120,80,30,.35)'; for (let i = 0; i < 128; i += 9) c.fillRect(0, i, 64, 2); })), side: THREE.DoubleSide, roughness: 0.75 });
+  }
+  protected heads(who: number[]) { this.wear(who, FACE(), { roughness: 0.6 }, [0xd09a70, 0xc08860, 0xdcae88, 0xb67a52]); this.wear(who, HAIR(), { roughness: 0.5 }, [0x1b1614, 0x241a15, 0x2e221b, 0x77706a]); }
+
+  /** vùng đổ bóng đi theo điểm này (mặc định là giữa võ đài) */
+  shadeAt(x: number, z: number) {
+    this.sun.position.set(x - 7, 11, z + 7); this.sun.target.position.set(x, 0, z); this.sun.target.updateMatrixWorld();
+  }
+
+  cheer(v: number) { this.excite = Math.max(this.excite, v); }
+
+  private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private p = new THREE.Vector3(); private s = new THREE.Vector3(); private e = new THREE.Euler();
+  update(time: number, dt: number, cam: THREE.Vector3) {
+    this.sky.uniforms.time.value = time;
+    this.excite = Math.max(0.06, this.excite - dt * 0.45);
+    for (const f of this.flags) {
+      const a = f.mesh.geometry.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < a.count; i++) {
+        const x = f.base[i * 3], y = f.base[i * 3 + 1];
+        a.setZ(i, (Math.sin(time * 4 - x * 3.2 + f.seed + y * 0.7) * 0.16 + Math.sin(time * 7.3 - x * 6 + y * 2) * 0.03) * x);
+        a.setY(i, y - x * x * 0.06);
+      }
+      a.needsUpdate = true; f.mesh.geometry.computeVertexNormals();
+    }
+    // camera lùi vào giữa đám đông thì ẩn những người đứng chắn
+    const inside = Math.hypot(cam.x, cam.z) > 7.6;
+    const at = this.people.map(c => {
+      const hide = inside && Math.hypot(c.x - cam.x, c.z - cam.z) < 3.4;
+      const hop = Math.abs(Math.sin(time * (5 + (c.seed % 1) * 3) + c.seed)) * 0.3 * this.excite;
+      this.q.setFromEuler(this.e.set(0.03 * Math.sin(time * 1.3 + c.seed * 3), c.rot + Math.sin(time * 0.7 + c.seed) * 0.1, 0.03 * Math.sin(time + c.seed)));
+      return new THREE.Matrix4().compose(this.p.set(c.x, c.y + hop, c.z), this.q, this.s.setScalar(hide ? 0 : c.s));
+    });
+    for (const w of this.worn) { w.who.forEach((n, i) => w.mesh.setMatrixAt(i, at[n])); w.mesh.instanceMatrix.needsUpdate = true; }
+    const far = cam.x * cam.x + cam.z * cam.z;
+    for (const b of this.blockers) { const u = (b.x * cam.x + b.z * cam.z) / far; b.o.visible = !(u > 0 && Math.hypot(b.x - cam.x * Math.min(1, u), b.z - cam.z * Math.min(1, u)) < b.r); }
+    for (const f of this.moving) f(time);
+    if (this.lanterns) this.lanternAt.forEach((l, i) => { this.q.setFromEuler(this.e.set(Math.sin(time * 1.4 + i) * 0.1, i, Math.sin(time * 1.1 + i * 2) * 0.1)); this.lanterns!.setMatrixAt(i, this.m.compose(l, this.q, this.s.setScalar(1.15))); });
+    if (this.lanterns) this.lanterns.instanceMatrix.needsUpdate = true;
+    this.petalAt.forEach(({ p, seed }, i) => {
+      p.x += (0.35 + Math.sin(time + seed) * 0.25) * dt; p.y -= (0.28 + (seed % 1) * 0.2) * dt; p.z += Math.cos(time * 0.8 + seed) * 0.25 * dt;
+      if (p.y < 0.01) p.y = 6; if (p.x > 9) p.x = -9;
+      this.q.setFromEuler(this.e.set(time * 1.5 + seed, time + seed, seed)); this.petals!.setMatrixAt(i, this.m.compose(p, this.q, this.s.setScalar(1)));
+    });
+    if (this.petals) this.petals.instanceMatrix.needsUpdate = true;
+  }
+}
+
+/** "Sân đình": sàn gạch bát, đình mái cong, đèn lồng, cờ hội, cây, dân làng đứng xem */
+export class Village extends Stage {
+  constructor(renderer: THREE.WebGLRenderer) {
+    super(renderer, {
+      sky: { low: [0.98, 0.6, 0.32], mid: [0.95, 0.76, 0.56], high: [0.38, 0.6, 0.74], zenith: [0.15, 0.33, 0.55], glow: [1, 0.62, 0.28], shade: [0.62, 0.5, 0.52], bright: [1.12, 0.92, 0.74], clouds: 1, cover: 0.5, disc: 1 },
+      below: 0x8a5a3a, fog: [0xe9b98a, 24, 95], env: 0.62, hemi: [0xbfd6ea, 0x9a6644, 0.85], sun: [0xffd3a0, 3.4], rim: [0xff9a54, 1.7], floor: tx.floor, gloss: 0.62, edge: '#d8c6a0', base: '#a2543a',
+    });
+    const soil = tx.tex(tx.earth(), { repeat: [26, 26] });
+    this.mesh(new THREE.CircleGeometry(120, 48).rotateX(-Math.PI / 2), std({ map: soil, bumpMap: soil, bumpScale: 1.5, roughness: 1 }), 0, GROUND, 0).castShadow = false;
+    this.halls(); this.dressing(); this.nature(); this.seat();
+    this.folk(this.all(), [0x5f7ba0, 0x9a4b3a, 0xe0d2ae, 0x55795a, 0x7f5d86, 0xc79443, 0x435468, 0xb2614e, 0xe8e2d4, 0x3f7c80], [0x2c2a2e, 0x3b3340, 0x4c3a2c, 0x23303c, 0x5e5142]);
   }
 
   private halls() {
@@ -185,24 +317,8 @@ export class Stage {
       this.mesh(new THREE.TubeGeometry(curve, 20, 0.012, 4), rope).castShadow = false;
       for (const u of [0.2, 0.4, 0.6, 0.8]) this.lanternAt.push(curve.getPoint(u));
     }
-    const body = loft(smooth([[-0.03, 0.05, 0.05], [-0.06, 0.13, 0.13], [-0.2, 0.22, 0.22], [-0.34, 0.13, 0.13], [-0.37, 0.05, 0.05]]), 16);
-    const glow = tx.tex(tx.paint(256, 64, c => { c.fillStyle = '#ff8a3a'; c.fillRect(0, 0, 256, 64); const g = c.createLinearGradient(0, 0, 0, 64); g.addColorStop(0, 'rgba(90,0,0,.75)'); g.addColorStop(0.5, 'rgba(255,220,120,.5)'); g.addColorStop(1, 'rgba(90,0,0,.75)'); c.fillStyle = g; c.fillRect(0, 0, 256, 64); c.fillStyle = 'rgba(110,8,0,.7)'; for (let i = 0; i < 16; i++) c.fillRect(i * 16, 0, 3, 64); }));
-    this.lanterns = new THREE.InstancedMesh(body, std({ color: 0xc8241a, emissive: 0xffffff, emissiveMap: glow, emissiveIntensity: 1.15, roughness: 0.6 }), this.lanternAt.length);
-    const fringe = new THREE.InstancedMesh(join([loft([[-0.35, 0.055, 0.055], [-0.39, 0.055, 0.055]], 10), loft([[-0.39, 0.02, 0.02], [-0.6, 0.032, 0.032]], 8), loft([[0, 0.05, 0.05], [-0.04, 0.055, 0.055]], 10)]), std({ color: 0xe8b440, roughness: 0.5 }), this.lanternAt.length);
-    fringe.instanceMatrix = this.lanterns.instanceMatrix;
-    this.lanterns.frustumCulled = fringe.frustumCulled = false; this.group.add(this.lanterns, fringe);
-
-    // trống hội
-    const red = std({ map: tx.tex(tx.wood('#a82519'), { repeat: [4, 1] }), roughness: 0.35 }), hide = std({ color: 0xe6d1a4, roughness: 0.75 }), gold = std({ color: 0xe0a83a, roughness: 0.3, metalness: 0.75 }), wood = std({ map: tx.tex(tx.wood('#5a2214')), roughness: 0.55 });
-    for (const s of [-1, 1]) {
-      const d = new THREE.Group(); d.position.set(s * 7.6, 0.25, -7.2); d.rotation.y = -s * 0.6; this.group.add(d);
-      const shell = loft(smooth([[-0.66, 0.78, 0.78], [-0.35, 0.93, 0.93], [0, 0.98, 0.98], [0.35, 0.93, 0.93], [0.66, 0.78, 0.78]]), 36).rotateX(Math.PI / 2);
-      this.mesh(shell, red, 0, 0, 0, d); this.mesh(new THREE.CylinderGeometry(0.775, 0.775, 1.31, 36).rotateX(Math.PI / 2), hide, 0, 0, 0, d);
-      const studs: THREE.BufferGeometry[] = [];
-      for (const z of [-0.6, 0.6]) for (let i = 0; i < 30; i++) { const a = (i / 30) * Math.PI * 2; studs.push(new THREE.SphereGeometry(0.026, 6, 5).translate(Math.cos(a) * 0.81, Math.sin(a) * 0.81, z)); }
-      this.mesh(join(studs), gold, 0, 0, 0, d); this.mesh(new THREE.TorusGeometry(0.3, 0.02, 6, 30), red, 0, 0, 0.66, d);
-      this.mesh(join([place(new RoundedBoxGeometry(2, 0.16, 0.8, 2, 0.04), 0, -1.12, 0), ...[-0.86, 0.86].flatMap(x => [-0.3, 0.3].map(z => link([x, -1.1, z], [x * 0.9, -0.1, z], 0.075))), link([-0.86, -0.75, 0.3], [0.86, -0.75, 0.3], 0.05), link([-0.86, -0.75, -0.3], [0.86, -0.75, -0.3], 0.05)]), wood, 0, 0, 0, d);
-    }
+    this.hangLanterns();
+    for (const s of [-1, 1]) this.drum(s, '#a82519');
   }
 
   private nature() {
@@ -245,75 +361,6 @@ export class Stage {
       const o = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide })); o.frustumCulled = false; this.group.add(o);
     }
 
-    // cánh hoa bay
-    const petal = new THREE.SphereGeometry(0.028, 6, 4).scale(1, 0.12, 0.7);
-    this.petals = new THREE.InstancedMesh(petal, std({ color: 0xffb9b4, roughness: 0.6, side: THREE.DoubleSide }), 130); this.petals.frustumCulled = false; this.group.add(this.petals);
-    for (let i = 0; i < 130; i++) this.petalAt.push({ p: new THREE.Vector3((r() - 0.5) * 18, r() * 6, (r() - 0.5) * 18), seed: r() * 100 });
-  }
-
-  private audience() {
-    const r = tx.rng(77);
-    for (let row = 0; row < 3; row++) for (let i = 0; i < 60; i++) {
-      const a = ((i + row * 0.5) / 60) * Math.PI * 2 + (r() - 0.5) * 0.05, R = 8.8 + row * 0.85 + r() * 0.3, x = Math.cos(a) * R, z = Math.sin(a) * R;
-      if (z > 6.5 && Math.abs(x) < 2) continue; // chừa lối vào
-      if (Math.abs(Math.abs(x) - 7.6) < 1.5 && Math.abs(z + 7.2) < 1.5) continue; // chừa chỗ đặt trống
-      this.people.push({ x, y: GROUND + row * 0.2, z, rot: Math.atan2(-x, -z) + (r() - 0.5) * 0.3, s: 0.9 + r() * 0.17, seed: r() * 10 });
-    }
-    const N = this.people.length;
-    const make = (geo: THREE.BufferGeometry, rough: number, color: (i: number) => number) => {
-      const o = new THREE.InstancedMesh(geo, std({ color: 0xffffff, roughness: rough }), N), c = new THREE.Color();
-      for (let i = 0; i < N; i++) o.setColorAt(i, c.setHex(color(i)));
-      o.frustumCulled = false; o.receiveShadow = true; this.group.add(o); this.crowd.push(o);
-    };
-    const pick = (list: number[]) => () => list[Math.floor(r() * list.length)];
-    // áo và tay áo, quần, da, tóc: mỗi phần một lưới dùng chung
-    make(join([loft(smooth([[0.72, 0.18, 0.13], [0.9, 0.17, 0.12], [1.12, 0.185, 0.12], [1.28, 0.2, 0.115], [1.37, 0.13, 0.085], [1.4, 0.05, 0.05]]), 14), ...[-1, 1].flatMap(s => [link([s * 0.185, 1.29, 0], [s * 0.24, 1.05, 0.06], 0.058), link([s * 0.24, 1.05, 0.06], [s * 0.07, 1.12, 0.25], 0.05)])]), 0.9, pick([0x5f7ba0, 0x9a4b3a, 0xe0d2ae, 0x55795a, 0x7f5d86, 0xc79443, 0x435468, 0xb2614e, 0xe8e2d4, 0x3f7c80]));
-    make(join([-1, 1].map(s => loft([[0, 0.075, 0.1], [0.4, 0.07, 0.075], [0.78, 0.1, 0.11]], 10).translate(s * 0.09, 0, 0))), 0.95, pick([0x2c2a2e, 0x3b3340, 0x4c3a2c, 0x23303c, 0x5e5142]));
-    make(join([loft(smooth([[1.36, 0.05, 0.05], [1.43, 0.045, 0.05], [1.47, 0.062, 0.075], [1.56, 0.082, 0.095], [1.64, 0.074, 0.088], [1.69, 0.02, 0.02]]), 14), place(new THREE.SphereGeometry(0.016, 6, 5), 0, 1.54, 0.1), ...[-1, 1].map(s => new THREE.SphereGeometry(0.042, 8, 6).translate(s * 0.035, 1.13, 0.28))]), 0.6, pick([0xd09a70, 0xc08860, 0xdcae88, 0xb67a52]));
-    make(join([loft(smooth([[1.5, 0.086, 0.06, 0, -0.045], [1.58, 0.092, 0.085, 0, -0.025], [1.66, 0.082, 0.092, 0, -0.008], [1.715, 0.02, 0.02, 0, -0.01]]), 14), ...[-1, 1].map(s => new THREE.SphereGeometry(0.009, 6, 5).translate(s * 0.03, 1.565, 0.092))]), 0.5, pick([0x1b1614, 0x241a15, 0x2e221b, 0x77706a]));
-    const hat = loft([[1.61, 0.27, 0.27], [1.615, 0.275, 0.275], [1.7, 0.15, 0.15], [1.8, 0.004, 0.004]], 24);
-    this.hats = new THREE.InstancedMesh(hat, std({ map: tx.tex(tx.paint(64, 128, c => { c.fillStyle = '#ead7a2'; c.fillRect(0, 0, 64, 128); c.fillStyle = 'rgba(120,80,30,.35)'; for (let i = 0; i < 128; i += 9) c.fillRect(0, i, 64, 2); })), side: THREE.DoubleSide, roughness: 0.75 }), Math.ceil(N / 3));
-    this.hats.frustumCulled = false; this.group.add(this.hats);
-  }
-
-  /** vùng đổ bóng đi theo điểm này (mặc định là giữa võ đài) */
-  shadeAt(x: number, z: number) {
-    this.sun.position.set(x - 7, 11, z + 7); this.sun.target.position.set(x, 0, z); this.sun.target.updateMatrixWorld();
-  }
-
-  cheer(v: number) { this.excite = Math.max(this.excite, v); }
-
-  private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private p = new THREE.Vector3(); private s = new THREE.Vector3(); private e = new THREE.Euler();
-  update(time: number, dt: number, cam: THREE.Vector3) {
-    this.sky.uniforms.time.value = time;
-    this.excite = Math.max(0.06, this.excite - dt * 0.45);
-    for (const f of this.flags) {
-      const a = f.mesh.geometry.attributes.position as THREE.BufferAttribute;
-      for (let i = 0; i < a.count; i++) {
-        const x = f.base[i * 3], y = f.base[i * 3 + 1];
-        a.setZ(i, (Math.sin(time * 4 - x * 3.2 + f.seed + y * 0.7) * 0.16 + Math.sin(time * 7.3 - x * 6 + y * 2) * 0.03) * x);
-        a.setY(i, y - x * x * 0.06);
-      }
-      a.needsUpdate = true; f.mesh.geometry.computeVertexNormals();
-    }
-    // camera lùi vào giữa đám đông thì ẩn những người đứng chắn
-    const inside = Math.hypot(cam.x, cam.z) > 7.6;
-    this.people.forEach((c, i) => {
-      const hide = inside && Math.hypot(c.x - cam.x, c.z - cam.z) < 3.4;
-      const hop = Math.abs(Math.sin(time * (5 + (c.seed % 1) * 3) + c.seed)) * 0.3 * this.excite;
-      this.q.setFromEuler(this.e.set(0.03 * Math.sin(time * 1.3 + c.seed * 3), c.rot + Math.sin(time * 0.7 + c.seed) * 0.1, 0.03 * Math.sin(time + c.seed)));
-      this.m.compose(this.p.set(c.x, c.y + hop, c.z), this.q, this.s.setScalar(hide ? 0 : c.s));
-      for (const o of this.crowd) o.setMatrixAt(i, this.m);
-      if (i % 3 === 0) this.hats.setMatrixAt(i / 3, this.m);
-    });
-    for (const o of [...this.crowd, this.hats]) o.instanceMatrix.needsUpdate = true;
-    this.lanternAt.forEach((l, i) => { this.q.setFromEuler(this.e.set(Math.sin(time * 1.4 + i) * 0.1, i, Math.sin(time * 1.1 + i * 2) * 0.1)); this.lanterns.setMatrixAt(i, this.m.compose(l, this.q, this.s.setScalar(1.15))); });
-    this.lanterns.instanceMatrix.needsUpdate = true;
-    this.petalAt.forEach(({ p, seed }, i) => {
-      p.x += (0.35 + Math.sin(time + seed) * 0.25) * dt; p.y -= (0.28 + (seed % 1) * 0.2) * dt; p.z += Math.cos(time * 0.8 + seed) * 0.25 * dt;
-      if (p.y < 0.01) p.y = 6; if (p.x > 9) p.x = -9;
-      this.q.setFromEuler(this.e.set(time * 1.5 + seed, time + seed, seed)); this.petals.setMatrixAt(i, this.m.compose(p, this.q, this.s.setScalar(1)));
-    });
-    this.petals.instanceMatrix.needsUpdate = true;
+    this.drift(0xffb9b4, 130);
   }
 }

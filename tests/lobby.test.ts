@@ -18,7 +18,7 @@ describe('sảnh ghép cặp', () => {
   it('người đầu chờ, người sau tới thì ghép, mỗi bên một phía', () => {
     const h = hall(), a = h.join('a'), b = h.join('b'), c = h.join('c');
     h.say(a, Q); expect(a.got).toEqual([{ t: 'waiting', online: 3 }]);
-    h.say(b, { ...Q, char: 'ong' }); expect(a.got[1]).toEqual({ t: 'match', side: 0, chars: ['lam', 'ong'] }); expect(b.got[0]).toEqual({ t: 'match', side: 1, chars: ['lam', 'ong'] });
+    h.say(b, { ...Q, char: 'ong' }); expect(a.got[1]).toEqual({ t: 'match', side: 0, chars: ['lam', 'ong'], names: ['', ''] }); expect(b.got[0]).toEqual({ t: 'match', side: 1, chars: ['lam', 'ong'], names: ['', ''] });
     h.say(c, Q); expect(c.got[0].t).toBe('waiting');
   });
   it('bản game khác nhau không ghép; bấm tìm hai lần không tự ghép với mình', () => {

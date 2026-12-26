@@ -298,6 +298,94 @@ export function floor() {
   return { color, height };
 }
 
+/** sàn pháp trường: ván gỗ lim cũ, đóng đinh, vòng vôi đã phai */
+export function planks() {
+  const S = 2048, n = 16, q = S / n;
+  const lines = (c: CanvasRenderingContext2D, ink: string, w: number) => { // khe ván và đầu nối so le
+    const r = rng(3); c.strokeStyle = ink; c.lineWidth = w;
+    for (let i = 0; i <= n; i++) { c.beginPath(); c.moveTo(i * q, 0); c.lineTo(i * q, S); c.stroke(); for (let y = r() * 700; y < S; y += 620 + r() * 260) { c.beginPath(); c.moveTo(i * q, y); c.lineTo(i * q + q, y); c.stroke(); } }
+  };
+  const nails = (c: CanvasRenderingContext2D, ink: string) => { c.fillStyle = ink; for (let i = 0; i < n; i++) for (let j = 0; j < 9; j++) for (const k of [0.22, 0.78]) { c.beginPath(); c.arc((i + k) * q, 60 + j * 240, 7, 0, 7); c.fill(); } };
+  const color = paint(S, S, c => {
+    const r = rng(9);
+    for (let i = 0; i < n; i++) { c.fillStyle = `hsl(${24 + r() * 8} ${20 + r() * 10}% ${27 + r() * 11}%)`; c.fillRect(i * q, 0, q, S); }
+    for (let i = 0; i < 900; i++) { const x = r() * S, y = r() * S; c.strokeStyle = r() > 0.55 ? 'rgba(225,195,155,.13)' : 'rgba(12,6,3,.28)'; c.lineWidth = 1 + r() * 3; c.beginPath(); c.moveTo(x, y); c.bezierCurveTo(x + 7, y + 90, x - 7, y + 200, x + 3, y + 180 + r() * 260); c.stroke(); }
+    c.globalAlpha = 0.5; c.strokeStyle = '#e8dcc2'; c.lineWidth = 24; c.strokeRect(70, 70, S - 140, S - 140);
+    c.lineWidth = 16; c.beginPath(); c.arc(S / 2, S / 2, 500, 0, 7); c.stroke(); c.lineWidth = 6; c.beginPath(); c.arc(S / 2, S / 2, 460, 0, 7); c.stroke();
+    // hai thanh đao bắt chéo giữa vòng
+    c.fillStyle = '#e8dcc2';
+    for (const s of [-1, 1]) { c.save(); c.translate(S / 2, S / 2); c.scale(s, 1); c.rotate(0.78); c.beginPath(); c.moveTo(-20, 130); c.lineTo(-26, -190); c.quadraticCurveTo(-20, -330, 62, -372); c.quadraticCurveTo(74, -190, 30, 130); c.fill(); c.fillRect(-58, 134, 120, 20); c.fillRect(-12, 158, 28, 170); c.beginPath(); c.arc(2, 346, 24, 0, 7); c.fill(); c.restore(); }
+    c.globalAlpha = 1; overlay(c, SOFT, S, S, 1.7, 0.6); overlay(c, SOFT, S, S, 5, 0.5); overlay(c, GRIT, S, S, 1.6, 0.45);
+    lines(c, 'rgba(10,5,3,.9)', 8); nails(c, 'rgba(20,16,14,.9)');
+    const g = c.createRadialGradient(S / 2, S / 2, S * 0.2, S / 2, S / 2, S * 0.74); g.addColorStop(0, 'rgba(255,225,190,.1)'); g.addColorStop(1, 'rgba(15,8,6,.45)'); c.fillStyle = g; c.fillRect(0, 0, S, S);
+  });
+  const height = paint(S / 2, S / 2, c => { c.scale(0.5, 0.5); c.fillStyle = '#aaa'; c.fillRect(0, 0, S, S); overlay(c, GRIT, S, S, 2, 0.5); lines(c, '#777', 20); lines(c, '#111', 9); nails(c, '#eee'); });
+  return { color, height };
+}
+
+/** một con rồng uốn theo đường cho trước, vẽ phẳng bằng một màu mực */
+export function dragon(c: CanvasRenderingContext2D, at: (u: number) => [number, number], fat: number, ink: string, dark: string) {
+  const N = 90, p = Array.from({ length: N + 1 }, (_, i) => at(i / N)), dir = (i: number) => { const a = p[Math.max(0, i - 1)], b = p[Math.min(N, i + 1)]; return Math.atan2(b[1] - a[1], b[0] - a[0]); };
+  const wide = (i: number) => fat * Math.min(1, 0.55 + (i / N) * 5) * (1 - Math.pow(i / N, 2.5) * 0.92);
+  c.save(); c.lineJoin = c.lineCap = 'round'; c.fillStyle = ink; c.strokeStyle = dark;
+  for (let i = 3; i < N - 2; i += 2) { const [x, y] = p[i], a = dir(i), w = wide(i); c.beginPath(); c.moveTo(x + Math.cos(a) * w * 0.5, y + Math.sin(a) * w * 0.5); c.lineTo(x + Math.sin(a) * w * 1.35 + Math.cos(a) * w * 0.5, y - Math.cos(a) * w * 1.35 + Math.sin(a) * w * 0.5); c.lineTo(x - Math.cos(a) * w * 0.4, y - Math.sin(a) * w * 0.4); c.fill(); } // vây lưng
+  for (const s of [0.24, 0.62]) for (const k of [-1, 1]) { const i = Math.round(s * N), [x, y] = p[i], a = dir(i) + k * 1.9, L = fat * 2.4, X = x + Math.cos(a) * L, Y = y + Math.sin(a) * L; c.save(); c.strokeStyle = ink; c.lineWidth = fat * 0.55; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + Math.cos(a - k * 0.7) * L * 0.8, y + Math.sin(a - k * 0.7) * L * 0.8, X, Y); c.stroke(); c.lineWidth = fat * 0.18; for (let j = -2; j <= 2; j++) { c.beginPath(); c.moveTo(X, Y); c.lineTo(X + Math.cos(a + j * 0.45) * fat, Y + Math.sin(a + j * 0.45) * fat); c.stroke(); } c.restore(); }
+  p.forEach(([x, y], i) => { c.beginPath(); c.arc(x, y, wide(i) * 0.62, 0, 7); c.fill(); });
+  c.lineWidth = fat * 0.07; p.forEach(([x, y], i) => { if (i % 2) return; const a = dir(i); c.beginPath(); c.arc(x, y, wide(i) * 0.5, a - 1.2, a + 1.2); c.stroke(); }); // vảy
+  // đầu: bờm, sừng, râu, mắt
+  const [x, y] = p[0], a = dir(0) + Math.PI; c.translate(x, y); c.rotate(a); if (Math.cos(a) < 0) c.scale(1, -1); c.scale(fat, fat);
+  for (let i = -3; i <= 3; i++) { c.beginPath(); c.moveTo(0, i * 0.2); c.quadraticCurveTo(-0.9, i * 0.45, -1.7, i * 0.62 - 0.3); c.quadraticCurveTo(-0.7, i * 0.2, 0, i * 0.2 + 0.18); c.fill(); }
+  c.beginPath(); c.moveTo(-0.5, -0.65); c.quadraticCurveTo(0.4, -0.9, 0.85, -0.45); c.quadraticCurveTo(1.5, -0.62, 1.7, -0.2); c.lineTo(0.8, 0.02); c.lineTo(1.5, 0.36); c.quadraticCurveTo(0.8, 0.8, -0.4, 0.66); c.fill();
+  c.strokeStyle = ink; c.lineWidth = 0.13; for (const k of [0, 0.3]) { c.beginPath(); c.moveTo(0.1 - k, -0.7); c.quadraticCurveTo(-0.3 - k, -1.5, -1 - k, -1.5); c.stroke(); } c.lineWidth = 0.07; for (const k of [-0.3, 0.2]) { c.beginPath(); c.moveTo(1.5, k); c.bezierCurveTo(2.3, k - 0.6, 2.5, k + 0.7, 3.1, k); c.stroke(); }
+  c.fillStyle = dark; c.beginPath(); c.arc(0.5, -0.36, 0.15, 0, 7); c.fill(); c.restore();
+}
+/** mây ngũ sắc cách điệu */
+function cloud(c: CanvasRenderingContext2D, x: number, y: number, s: number) {
+  for (const [a, b, r] of [[-1, 0, 0.55], [0, -0.35, 0.75], [1, 0, 0.55]]) { c.beginPath(); c.arc(x + a * s, y + b * s, r * s, Math.PI * 0.9, Math.PI * 2.6); c.stroke(); c.beginPath(); c.arc(x + a * s, y + b * s, r * s * 0.45, Math.PI, Math.PI * 2.7); c.stroke(); }
+  c.beginPath(); c.moveTo(x - s * 1.6, y + s * 0.6); c.quadraticCurveTo(x, y + s * 0.2, x + s * 2.4, y + s * 0.6); c.stroke();
+}
+
+/** thảm đỏ thêu rồng vàng trong điện */
+export function carpet() {
+  const S = 2048;
+  const art = (c: CanvasRenderingContext2D, ink: string, dark: string) => {
+    c.strokeStyle = c.fillStyle = ink; c.lineWidth = 22; c.strokeRect(50, 50, S - 100, S - 100); c.lineWidth = 8; c.strokeRect(232, 232, S - 464, S - 464); c.strokeRect(92, 92, S - 184, S - 184);
+    // hồi văn chữ triện quanh viền
+    c.lineWidth = 11;
+    for (let k = 0; k < 4; k++) { c.save(); c.translate(S / 2, S / 2); c.rotate((k * Math.PI) / 2); for (let i = 0; i < 16; i++) { const x = -S / 2 + 256 + i * 98, y = -S / 2 + 118; c.beginPath(); c.moveTo(x - 6, y + 86); c.lineTo(x - 6, y); c.lineTo(x + 70, y); c.lineTo(x + 70, y + 62); c.lineTo(x + 22, y + 62); c.lineTo(x + 22, y + 30); c.lineTo(x + 46, y + 30); c.stroke(); } c.restore(); }
+    c.lineWidth = 9; for (const [x, y, s] of [[420, 420, 60], [1560, 420, 60], [420, 1620, 60], [1560, 1620, 60], [1000, 340, 40], [1000, 1740, 40], [330, 1040, 40], [1650, 1040, 40]]) cloud(c, x, y, s);
+    c.lineWidth = 16; c.beginPath(); c.arc(S / 2, S / 2, 570, 0, 7); c.stroke(); c.lineWidth = 6; c.beginPath(); c.arc(S / 2, S / 2, 536, 0, 7); c.stroke();
+    // hai rồng chầu mặt trời
+    for (const s of [0, Math.PI]) { c.save(); c.translate(S / 2, S / 2); c.rotate(s); dragon(c, u => { const a = -2.75 + u * 3, R = 330 + Math.sin(u * 15) * 62; return [Math.cos(a) * R, Math.sin(a) * R]; }, 52, ink, dark); c.restore(); }
+    c.fillStyle = ink; c.beginPath(); c.arc(S / 2, S / 2, 92, 0, 7); c.fill(); for (let i = 0; i < 16; i++) { c.save(); c.translate(S / 2, S / 2); c.rotate((i / 16) * Math.PI * 2); c.beginPath(); c.moveTo(-13, 106); c.quadraticCurveTo(10, 130, -4, 168); c.quadraticCurveTo(26, 134, 15, 106); c.fill(); c.restore(); }
+  };
+  const color = paint(S, S, c => {
+    c.fillStyle = '#8f1a1c'; c.fillRect(0, 0, S, S); c.fillStyle = '#5c0f16'; c.fillRect(92, 92, S - 184, 140); c.fillRect(92, S - 232, S - 184, 140); c.fillRect(92, 92, 140, S - 184); c.fillRect(S - 232, 92, 140, S - 184);
+    c.fillStyle = '#741318'; c.beginPath(); c.arc(S / 2, S / 2, 570, 0, 7); c.fill();
+    art(c, '#dca437', '#6b1216'); overlay(c, SOFT, S, S, 4, 0.35); overlay(c, GRIT, S, S, 1, 0.45);
+  });
+  const height = paint(S / 2, S / 2, c => { c.scale(0.5, 0.5); c.fillStyle = '#777'; c.fillRect(0, 0, S, S); overlay(c, GRIT, S, S, 1, 0.8); art(c, '#d0d0d0', '#666'); });
+  return { color, height };
+}
+/** cột sơn son, rồng vàng quấn quanh hai vòng */
+export const dragonColumn = () => paint(512, 2048, (c, w, h) => {
+  c.fillStyle = '#8c1512'; c.fillRect(0, 0, w, h); overlay(c, SOFT, w, h, 3, 0.35); c.strokeStyle = 'rgba(222,165,60,.75)'; c.lineWidth = 6;
+  for (let i = 0; i < 9; i++) cloud(c, 90 + ((i * 197) % 360), 130 + i * 215, 26);
+  for (let k = -1; k <= 3; k++) dragon(c, u => [w * (1.9 - u * 2.2) + (k - 1) * w, 220 + u * 1560 + Math.sin(u * 22) * 34], 46, '#e2ac3c', '#6b1a0c');
+});
+/** trần ô vuông sơn son thếp vàng */
+export const coffer = () => paint(256, 256, c => {
+  c.fillStyle = '#5e1210'; c.fillRect(0, 0, 256, 256); c.fillStyle = '#23483f'; c.fillRect(26, 26, 204, 204); c.strokeStyle = '#dca437'; c.lineWidth = 7; c.strokeRect(26, 26, 204, 204); c.lineWidth = 4; c.beginPath(); c.arc(128, 128, 72, 0, 7); c.stroke();
+  c.fillStyle = '#dca437'; for (let i = 0; i < 8; i++) { c.save(); c.translate(128, 128); c.rotate((i * Math.PI) / 4); c.beginPath(); c.ellipse(0, 36, 12, 26, 0, 0, 7); c.fill(); c.restore(); } overlay(c, SOFT, 256, 256, 1, 0.4);
+});
+/** gạch nền điện mài bóng */
+export const slabs = () => paint(512, 512, c => { const r = rng(61); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { c.fillStyle = `hsl(${18 + r() * 8} 22% ${23 + ((i + j) % 2) * 8 + r() * 3}%)`; c.fillRect(i * 128, j * 128, 128, 128); } overlay(c, SOFT, 512, 512, 2, 0.4); c.strokeStyle = 'rgba(12,6,4,.8)'; c.lineWidth = 4; for (let i = 0; i <= 4; i++) { c.beginPath(); c.moveTo(i * 128, 0); c.lineTo(i * 128, 512); c.moveTo(0, i * 128); c.lineTo(512, i * 128); c.stroke(); } });
+/** cờ đen viền lửa đỏ ở pháp trường */
+export const blackFlag = () => paint(256, 256, c => {
+  c.fillStyle = '#8c1d16'; c.fillRect(0, 0, 256, 256); c.fillStyle = '#17141a'; c.beginPath(); c.moveTo(0, 26); for (let i = 0; i < 8; i++) { c.lineTo(i * 28 + 14, 40); c.lineTo(i * 28 + 28, 24); } for (let i = 0; i < 8; i++) { c.lineTo(214, 24 + i * 28); c.lineTo(230, 38 + i * 28); } for (let i = 7; i >= 0; i--) { c.lineTo(i * 28 + 14, 216); c.lineTo(i * 28, 232); } c.fill();
+  c.strokeStyle = '#ded4c0'; c.lineWidth = 9; c.beginPath(); c.arc(112, 128, 54, 0, 7); c.stroke(); c.lineWidth = 13; for (const s of [-1, 1]) { c.beginPath(); c.moveTo(112 - s * 30, 158); c.lineTo(112 + s * 30, 98); c.stroke(); } overlay(c, SOFT, 256, 256, 1, 0.4);
+});
+
 export const stone = (base: string, courses = 4) => paint(512, 512, (c, w, h) => {
   c.fillStyle = base; c.fillRect(0, 0, w, h); overlay(c, SOFT, w, h, 2, 0.6); overlay(c, GRIT, w, h, 1, 0.5);
   const r = rng(13), ch = h / courses;
@@ -345,10 +433,10 @@ export const door = () => paint(512, 768, (c, w, h) => {
   }
 });
 
-export const plaque = () => paint(1024, 256, (c, w, h) => {
-  c.fillStyle = '#8e1812'; c.fillRect(0, 0, w, h); overlay(c, SOFT, w, h, 2, 0.4);
-  c.strokeStyle = '#e9b93e'; c.lineWidth = 16; c.strokeRect(14, 14, w - 28, h - 28); c.lineWidth = 4; c.strokeRect(34, 34, w - 68, h - 68);
-  c.fillStyle = '#f5c84a'; c.font = '118px Bungee, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.shadowColor = '#3a0805'; c.shadowOffsetY = 6; c.fillText('VÕ ĐÀI VIỆT', w / 2, h / 2 + 8);
+export const plaque = (text = 'VÕ ĐÀI VIỆT', base = '#8e1812', ink = '#f5c84a') => paint(1024, 256, (c, w, h) => {
+  c.fillStyle = base; c.fillRect(0, 0, w, h); overlay(c, SOFT, w, h, 2, 0.4);
+  c.strokeStyle = ink; c.lineWidth = 16; c.strokeRect(14, 14, w - 28, h - 28); c.lineWidth = 4; c.strokeRect(34, 34, w - 68, h - 68);
+  c.fillStyle = ink; c.font = '118px Bungee, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.shadowColor = '#3a0805'; c.shadowOffsetY = 6; c.fillText(text, w / 2, h / 2 + 8, w - 110);
 });
 
 export const flag = () => paint(256, 256, c => {

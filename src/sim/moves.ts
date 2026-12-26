@@ -49,6 +49,8 @@ export interface Move {
   lock?: boolean;
   /** trúng thì đánh tiếp cả loạt: xoay đầu hoặc đá ngựa */
   drill?: boolean;
+  /** trúng thì xoay lưng đối thủ lại mà quất gậy */
+  lash?: boolean;
   /** phóng binh khí đi: trúng hay không do cây dao đang bay quyết định */
   hurl?: boolean;
   /** đánh từ xa, không chạm vào người đối thủ */
@@ -71,7 +73,7 @@ export type MoveId =
   // đòn khóa của Kenji
   | 'armbar' | 'rnc'
   // gậy tre và chiếc võng của Thầy Ông Nội
-  | 'cane1' | 'cane2' | 'cane3' | 'caneT' | 'caneL' | 'caneU' | 'caneS' | 'caneG' | 'swingK' | 'hopK' | 'ramK' | 'spinB' | 'roll' | 'mob'
+  | 'cane1' | 'cane2' | 'cane3' | 'caneT' | 'caneL' | 'caneU' | 'caneS' | 'caneG' | 'swingK' | 'hopK' | 'ramK' | 'spinB' | 'lash' | 'mob'
   // bàn phím và robot của Anh IT
   | 'key1' | 'key2' | 'key3' | 'keyT' | 'keyL' | 'keyU' | 'keyB' | 'keyG' | 'keyS' | 'bot'
   // đòn chân trên dây của Cô Mây
@@ -310,9 +312,9 @@ export const MOVES: Record<MoveId, Move> = {
     name: 'Xoay võng quật gậy', cmd: '← K', height: 'mid', startup: 24, active: 4, recovery: 26, damage: 25,
     reach: 1.65, width: 1.2, circular: true, onHit: 0, onGuard: -13, effect: 'knockdown', advance: 0.1, push: 0.05,
   },
-  roll: {
-    name: 'Tuyệt chiêu Võng lao', cmd: 'P+K', height: 'mid', startup: 30, active: 5, recovery: 36, damage: 46,
-    reach: 1.55, width: 0.48, onHit: 0, onGuard: -23, effect: 'knockdown', advance: 2.0, push: 0.064, super: true,
+  lash: { // damage là tổng cả năm gậy và cú ngã
+    name: 'Tuyệt chiêu Gậy ông đập lưng mày', cmd: 'P+K', height: 'mid', startup: 27, active: 5, recovery: 36, damage: 50,
+    reach: 1.25, width: 0.48, onHit: 0, onGuard: -22, effect: 'knockdown', advance: 1.7, push: 0.034, super: true, lash: true,
   },
   mob: { // startup là lúc còn bị ngắt được; phần còn lại do Sim điều khiển. width là tầm vây của chú tiểu, damage là tổng cả trận đòn
     name: 'Tuyệt chiêu Chú tiểu đánh túi bụi', cmd: 'P+K+G', height: 'mid', startup: 34, active: 1, recovery: 30, damage: 88,

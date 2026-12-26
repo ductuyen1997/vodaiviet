@@ -60,8 +60,8 @@ export const CHARS: Record<CharId, Character> = {
     set: { ...VOVINAM, K: 'stomp', dK: 'lowK', S: 'armbar', X: 'rnc' },
   },
   ong: {
-    id: 'ong', name: 'Thầy Ông Nội', style: 'Gậy tre nằm võng', about: 'Nằm võng suốt trận, lăn tới lăn lui, vung gậy dài. Rảnh thì phe phẩy quạt. Gọi chú tiểu lên đánh túi bụi.', cot: true, stats: { speed: 2, power: 4, reach: 4 },
-    set: { P: 'cane1', dP: 'caneL', fP: 'caneT', dfP: 'caneU', K: 'swingK', uK: 'hopK', dK: 'caneS', fK: 'ramK', bK: 'spinB', S: 'roll', T: 'throwF', bT: 'throwB', G: 'caneG', X: 'mob' },
+    id: 'ong', name: 'Thầy Ông Nội', style: 'Gậy tre nằm võng', about: 'Nằm võng suốt trận, lăn tới lăn lui, vung gậy dài. Xoay lưng đối thủ lại mà quất. Gọi chú tiểu lên đánh túi bụi.', cot: true, stats: { speed: 2, power: 4, reach: 4 },
+    set: { P: 'cane1', dP: 'caneL', fP: 'caneT', dfP: 'caneU', K: 'swingK', uK: 'hopK', dK: 'caneS', fK: 'ramK', bK: 'spinB', S: 'lash', T: 'throwF', bT: 'throwB', G: 'caneG', X: 'mob' },
   },
   dev: {
     id: 'dev', name: 'Anh IT', style: 'Gõ phím bình thiên hạ', about: 'Vác bàn phím cơ phang tới tấp. Gõ đúng mật mã là robot từ trên trời đáp xuống, cầm súng xả đạn.', typist: true, stats: { speed: 3, power: 4, reach: 3 },

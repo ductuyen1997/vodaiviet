@@ -1,9 +1,10 @@
 /** Dựng cảnh, camera bám hai võ sĩ, tia lửa và bụi. Chỉ đọc trạng thái trận đấu, không sửa. */
 import * as THREE from 'three';
-import { HORSE, SWOOP, ARMBAR, BOT, MOB, CHOKE, CLIMB, CLINCH, CREW, GARLIC, RNC, SCISSOR, SPEAR, SQUAD, ZAP, type Sim } from '../sim/sim';
+import { HORSE, LASH, SWOOP, ARMBAR, BOT, MOB, CHOKE, CLIMB, CLINCH, CREW, GARLIC, RNC, SCISSOR, SPEAR, SQUAD, ZAP, type Sim } from '../sim/sim';
 import { CHARS, type CharId } from '../sim/chars';
 import { Rig, type Look } from './rig';
-import { Stage } from './stage';
+import { PLACES, type PlaceId } from './places';
+import type { Stage } from './stage';
 import { MOVES, type MoveId } from '../sim/moves';
 import { Post } from './post';
 import { BikeModel } from './bike';
@@ -75,7 +76,7 @@ const LIMB: Record<MoveId, 'lh' | 'rh' | 'lf' | 'rf' | 'wp'> = {
   sweep: 'rf', flyK: 'lf', groundP: 'rh', throwF: 'rh', throwB: 'rh', scissor: 'lf', shinK: 'lf',
   thrust: 'wp', slash: 'wp', chop: 'wp', lunge: 'wp', poke: 'wp', poleUp: 'wp', poleSpin: 'wp', poleSweep: 'wp', rush: 'wp', hurl: 'rh', ride: 'wp', stomp: 'rf',
   palm: 'lh', palm2: 'rh', twinPalm: 'rh', qi: 'rh', zap: 'rh', choke: 'rh', roundK: 'rf', lowK: 'rf', teep: 'lf', backElbow: 'rh', clinch: 'rh', climb: 'rh', fanSlap: 'rh', garlic: 'rh', fan: 'rh', armbar: 'rh', rnc: 'rh',
-  cane1: 'wp', cane2: 'wp', cane3: 'wp', caneT: 'wp', caneL: 'wp', caneU: 'wp', caneS: 'wp', caneG: 'wp', spinB: 'wp', roll: 'wp', mob: 'wp', swingK: 'lf', hopK: 'lf', ramK: 'lf',
+  cane1: 'wp', cane2: 'wp', cane3: 'wp', caneT: 'wp', caneL: 'wp', caneU: 'wp', caneS: 'wp', caneG: 'wp', spinB: 'wp', lash: 'wp', mob: 'wp', swingK: 'lf', hopK: 'lf', ramK: 'lf',
   key1: 'wp', key2: 'wp', key3: 'wp', keyT: 'wp', keyL: 'wp', keyU: 'wp', keyB: 'wp', keyG: 'wp', keyS: 'wp', bot: 'wp',
   toe1: 'rf', toe2: 'lf', toe3: 'lf', toeT: 'lf', toeL: 'rf', toeU: 'rf', toeK: 'rf', toeJ: 'rf', toeS: 'rf', toeF: 'rf', toeB: 'rf', toeG: 'lf', toeX: 'lf', swoop: 'lf',
   hip1: 'rf', hip2: 'lf', hip3: 'lf', hipT: 'rf', hipL: 'rf', hipU: 'rf', hipK: 'rf', hipJ: 'rf', hipS: 'rf', hipF: 'lf', hipB: 'rf', hipG: 'lf', headS: 'lf', horse: 'rf',
@@ -119,7 +120,9 @@ export class View {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private cam = new THREE.PerspectiveCamera(38, 1, 0.1, 260);
-  private stage: Stage;
+  private stage!: Stage;
+  private places = new Map<PlaceId, Stage>();
+  place!: PlaceId;
   private rigs: [Rig, Rig];
   private bits: Bit[] = [];
   private angle = 0;
@@ -150,14 +153,14 @@ export class View {
 
   private w = 0; private h = 0;
 
-  constructor(private host: HTMLElement, quality: Quality) {
+  constructor(private host: HTMLElement, quality: Quality, place: PlaceId) {
     this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.22;
     host.append(this.renderer.domElement);
-    this.stage = new Stage(this.scene, this.renderer);
+    this.setPlace(place);
     this.rigs = [this.rig('lam', 0), this.rig('som', 0)];
 
     const shard = new THREE.TetrahedronGeometry(1, 0);
@@ -182,6 +185,14 @@ export class View {
     this.setQuality(quality);
     // khung vẽ đổi cỡ: xoay máy, thanh địa chỉ ẩn hiện, vào trận khi cầm dọc. Vẽ lại ngay để không chớp đen
     new ResizeObserver(() => { if (host.clientWidth !== this.w || host.clientHeight !== this.h) { this.resize(); this.draw(); } }).observe(host);
+  }
+
+  /** đổi sân; mỗi sân chỉ dựng lần đầu dùng tới */
+  setPlace(id: PlaceId) {
+    if (id === this.place) return;
+    let s = this.places.get(id);
+    if (!s) { s = new PLACES[id].make(this.renderer); this.places.set(id, s); }
+    this.stage?.leave(); this.stage = s; this.place = id; s.enter(this.scene); s.setShadow([1024, 2048, 2048][this.quality]);
   }
 
   private bike: BikeModel | null = null;
@@ -341,6 +352,9 @@ export class View {
           this.burst(22, e.x, e.y + 0.05, e.z, 0x4fd07a, 3.4, 0.03, 8, 1.2); this.burst(10, e.x, e.y + 0.05, e.z, 0xe6fff0, 2.6, 0.02, 8, 1);
           this.sprite(true, e.x, e.y + 0.05, e.z, 0.6, 0.14, 0xb8ffd0); this.shake = Math.max(this.shake, 0.045);
         } else if (e.what === 'lock') this.pulse(e.x, 1.1, e.z, 0xff5a3a);
+      } else if (e.type === 'cane') {
+        if (e.what === 'turn') this.sprite(false, e.x, 0.12, e.z, 0.7, 0.5, 0xd9b78e);
+        else for (let i = 0; i < (e.last ? 6 : 3); i++) this.sprite(false, e.x, e.y, e.z, 0.3, 0.5, 0xe9dcc0, (Math.random() - 0.5) * 1.4, (Math.random() - 0.5) * 1.4, 0.3); // bụi áo bay ra
       } else if (e.type === 'hip') {
         const w = sim.f[e.who]; this.sprite(false, w.x, 0.12, w.z, 0.7, 0.5, 0xd9b78e);
       } else if (e.type === 'swoop') {
@@ -429,6 +443,8 @@ export class View {
     if (kn) { extra = (sim.onLeft(kn.id) ? 1 : -1) * 0.35 * Math.sin(Math.PI * Math.min(1, kn.t / CLINCH.total)); want = 3.4 * narrow; fy = 1.08; height = 1.4; }
     const hr = sim.f.find(f => f.state === 'throwing' && f.move === 'horse');
     if (hr) { extra = (sim.onLeft(hr.id) ? 1 : -1) * 0.45 * Math.sin(Math.PI * Math.min(1, hr.t / HORSE.total)); want = 3.7 * narrow; fy = 0.88; height = 1.75; }
+    const la = sim.f.find(f => f.state === 'throwing' && f.move === 'lash');
+    if (la) { extra = (sim.onLeft(la.id) ? 1 : -1) * 0.38 * Math.sin(Math.PI * Math.min(1, la.t / LASH.total)); want = (la.t < LASH.last ? 3 : 3.6) * narrow; fy = 1.02; height = 1.6; }
     const gl = sim.f.find(f => f.state === 'throwing' && f.move === 'garlic');
     if (gl) { extra = (sim.onLeft(gl.id) ? 1 : -1) * 0.3 * Math.sin(Math.PI * Math.min(1, gl.t / GARLIC.total)); want = (gl.t < GARLIC.out ? 2.2 : 3.2) * narrow; fy = gl.t < GARLIC.out ? 1.3 : 1.05; height = 1.5; }
     const ab = sim.f.find(f => f.state === 'throwing' && f.move === 'armbar');
@@ -488,7 +504,7 @@ export class View {
       const dancing = !!CHARS[f.char].dance && (f.state === 'cast' || f.state === 'call');
       const diving = sim.swoop?.owner === i && (sim.swoop.phase === 'fly' || sim.swoop.phase === 'wind');
       this.rigs[i].tip(diving ? 'lf' : m ? LIMB[f.move!] : 'lh', this.v1, this.v2);
-      this.trails[i].push(this.v1, this.v2, dancing || diving || !!m && !m.throwDir && f.t >= m.startup * 0.6 && f.t <= m.startup + m.active + 4, dt * speed);
+      this.trails[i].push(this.v1, this.v2, dancing || diving || f.state === 'throwing' && f.move === 'lash' && f.t > LASH.turn && f.t < LASH.last + 8 || !!m && !m.throwDir && f.t >= m.startup * 0.6 && f.t <= m.startup + m.active + 4, dt * speed);
     });
     for (const r of this.rings) {
       if (r.life <= 0) continue;

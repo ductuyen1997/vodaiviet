@@ -4,7 +4,7 @@
  */
 import { CHARS } from '../sim/chars';
 import { MOVES, total, type MoveId } from '../sim/moves';
-import { HEADSPIN, HORSE, SWOOP, ARMBAR, BOT, MOB, RNC, SCISSOR, SCISSOR_ARM, CLIMB, CLINCH, CREW, GARLIC, hasPole, SPEAR, SQUAD, CHOKE, THROW, ZAP, type Fighter } from '../sim/sim';
+import { HEADSPIN, HORSE, LASH, SWOOP, ARMBAR, BOT, MOB, RNC, SCISSOR, SCISSOR_ARM, CLIMB, CLINCH, CREW, GARLIC, hasPole, SPEAR, SQUAD, CHOKE, THROW, ZAP, type Fighter } from '../sim/sim';
 
 export type V3 = [number, number, number];
 export interface Pose {
@@ -379,9 +379,51 @@ const CANES = {
   hopK: { wind: P({ body: [12, 0, -0.08], hip: [-20, 0, 0], chest: [-10, 0, 0], lf: [0.12, 0.98, 0.1], rf: [-0.12, 0.98, 0.08] }, CO), hit: P({ body: [-6, 0, 0.04], hip: [-44, 0, 0], chest: [-50, 0, 0], head: [32, 0, 0], lf: [0.09, 0.92, 0.66], rf: [-0.09, 0.9, 0.66], rh: [-0.4, 1.3, -0.3], wd: [-0.3, 1, 0.2], lh: [0.42, 1.2, -0.2] }, CO) },
   ramK: { wind: P({ body: [9, 0, 0], hip: [-10, 0, 0], chest: [10, -20, 0], rh: [-0.42, 1.0, -0.2], re: [-1, 0.2, -0.4], wd: [-0.1, -0.85, -0.55] }, CO), hit: P({ body: [-10, 0, 0], hip: [-36, 0, 0], chest: [-38, 0, 0], head: [30, 0, 0], lf: [0.12, 0.9, 0.6], rf: [-0.12, 0.88, 0.58], rh: [-0.4, 1.12, -0.22], wd: [-0.2, 0.9, 0.4] }, CO) },
   spinB: { wind: P({ body: [0, 110, 0], chest: [0, -40, 0], rh: [-0.5, 1.12, 0], wd: [-1, 0.05, 0.3] }, SITUP), hit: P({ body: [0, 360, 0], chest: [14, 14, 0], rh: [-0.12, 1.16, 0.38], wd: [0.08, 0, 1] }, SITUP), follow: P({ body: [0, 392, 0], chest: [10, 34, 0], rh: [0.16, 1.16, 0.34], wd: [0.8, 0, 0.8] }, SITUP) },
-  roll: { wind: P({ body: [12, 0, 0], hip: [-6, 0, 0], chest: [16, -30, 0], rh: [-0.42, 1.0, -0.26], re: [-1, 0.2, -0.4], wd: [-0.08, -0.8, -0.65], lh: [0.36, 1.0, 0.2] }, CO), hit: P({ body: [-8, 0, 0], hip: [4, 0, 0], chest: [32, 18, 0], head: [-14, 0, 0], rh: [-0.06, 1.12, 0.42], wd: [0.03, 0.04, 1], wg: [1, -0.16, 0], lf: [0.13, 0.94, 0.52], rf: [-0.13, 0.92, 0.5] }, SITUP) },
+  lash: { wind: P({ body: [10, 0, 0], hip: [-10, 0, 0], chest: [0, 34, 0], rh: [-0.42, 1.12, -0.12], re: [-1, 0.2, -0.4], wd: [-0.2, 0.7, 0.4], lh: [0.34, 1.2, 0.02] }, CO), hit: P({ body: [-7, 0, 0], hip: [4, 0, 0], chest: [28, -16, 0], head: [-14, 0, 0], lh: [0.16, 1.36, 0.62], le: [1, -0.4, 0], rh: [-0.36, 1.3, 0.2], wd: [0.2, 0.05, 1] }, SITUP) },
   mob: { wind: CO, hit: CO },
 };
+/** bốn gậy quất luân phiên phải trái, gậy chót bổ từ trên đầu xuống: [vung ra, trúng lưng, vụt qua] */
+const WHIP: Record<'r' | 'l' | 'top', [Pose, Pose, Pose]> = {
+  r: [
+    P({ chest: [-4, -46, 0], rh: [-0.52, 1.44, -0.24], re: [-1, 0.1, -0.5], wd: [-0.75, 0.55, -0.35], lh: [0.3, 1.1, 0.2] }, SITUP),
+    P({ chest: [16, 8, 0], rh: [-0.44, 1.22, 0.1], re: [-1, -0.2, -0.3], wd: [0.56, 0, 0.8], lh: [0.34, 1.08, 0.04] }, SITUP),
+    P({ chest: [16, 24, 0], rh: [-0.16, 1.14, 0.26], wd: [0.9, -0.14, 0.42], lh: [0.36, 1.06, -0.02] }, SITUP),
+  ],
+  l: [
+    P({ chest: [0, 48, 0], rh: [0.3, 1.42, 0.02], re: [-0.6, 0.3, 0.8], wd: [0.8, 0.6, -0.2], lh: [0.34, 1.0, 0] }, SITUP),
+    P({ chest: [16, 14, 0], rh: [0.3, 1.24, 0.06], re: [-1, -0.1, 0.4], wd: [-0.4, 0, 0.9], lh: [0.36, 1.0, -0.04] }, SITUP),
+    P({ chest: [14, -16, 0], rh: [-0.22, 1.18, 0.26], wd: [-0.85, -0.1, 0.5], lh: [0.36, 1.04, 0] }, SITUP),
+  ],
+  top: [
+    P({ body: [10, 0, 0], hip: [-14, 0, 0], chest: [-30, -10, 0], head: [16, 0, 0], rh: [-0.1, 1.76, -0.24], re: [-1, 0.3, 0], wd: [0.04, 0.35, -1], lh: [0.04, 1.72, -0.2], le: [1, 0.3, 0] }, CO),
+    P({ body: [-7, 0, 0], chest: [20, 4, 0], head: [-8, 0, 0], rh: [-0.06, 1.36, 0.04], wd: [0.03, 0.02, 1], lh: [0.06, 1.34, -0.06], le: [1, -0.3, 0] }, SITUP),
+    P({ body: [-5, 0, 0], chest: [34, 4, 0], head: [-12, 0, 0], rh: [-0.06, 1.0, 0.16], wd: [0.03, -0.62, 0.78], lh: [0.06, 1.04, 0.06], le: [1, -0.3, 0] }, SITUP),
+  ],
+};
+function lashing(t: number): Pose {
+  const C = LASH, pull = P({ hip: [-6, 0, 0], chest: [4, 30, 0], lh: [0.44, 1.18, 0.16], le: [1, -0.4, -0.4], rh: [-0.18, 1.3, 0.34], wd: [0.5, 0.05, 0.86] }, SITUP);
+  const ks: Parameters<typeof keys>[1] = [[0, CANES.lash.hit], [C.grab, CANES.lash.hit], [C.turn - 4, pull]];
+  for (let i = 0; i <= C.hits; i++) {
+    const last = i === C.hits, at = last ? C.last : C.first + i * C.beat, [wind, hit, past] = WHIP[last ? 'top' : i % 2 ? 'l' : 'r'];
+    ks.push([at - (last ? 8 : 5), wind]); if (last) ks.push([at - 4, wind]);
+    ks.push([at, hit, snap], [at + 2, hit], [at + (last ? 9 : 5), past]);
+  }
+  ks.push([C.out, WHIP.top[2]], [C.total, CO]);
+  return keys(t, ks);
+}
+/** bị xoay lưng lại rồi ăn gậy: mỗi gậy là ưỡn người, giậm chân, tay ôm lưng; gậy chót thì dang tay quay tít */
+function lashed(t: number): Pose {
+  const C = LASH, k = t - C.first, n = Math.max(0, Math.min(C.hits - 1, Math.floor(k / C.beat))), j = t >= C.last ? Math.max(0, 1 - (t - C.last) / 16) : k < 0 ? 0 : Math.max(0, 1 - (k - n * C.beat) / (C.beat - 1)), s = n % 2 ? -1 : 1;
+  const spun = P({ pel: [0, 0.84, 0], hip: [0, 0, 0], chest: [2, 0, 8], head: [-6, 20, 0], lh: [0.58, 1.36, 0.1], rh: [-0.58, 1.3, -0.06], lf: [0.2, 0.08, 0.14], rf: [-0.18, 0.12, -0.14], wd: [-1, 0.3, 0] });
+  if (t < C.turn) return keys(t, [[0, HELD], [C.grab, HELD], [(C.grab + C.turn) / 2, spun], [C.turn, P({ ...spun, chest: [10, 0, 0], lh: [0.4, 1.2, 0.3], rh: [-0.4, 1.2, 0.3] })]]);
+  if (t >= C.last + 6) return spun;
+  const rub: V3 = [0.17, 0.98 + j * 0.05, -0.22], grope: V3 = [-0.17, 0.98 + j * 0.05, -0.22], up: V3 = [0.5, 1.5, 0.12], wave: V3 = [-0.5, 1.5, 0.12], held = Math.min(1, Math.max(0, k / 8));
+  return P({
+    pel: [0, 0.83 + j * 0.05, 0.02 + j * 0.09], hip: [-j * 8, 0, 0], chest: [14 - j * 40, s * j * 14, s * j * 6], head: [6 - j * 34, s * j * 12, 0],
+    lh: mix3(mix3([0.36, 1.2, 0.3], rub, held), up, j), rh: mix3(mix3([-0.36, 1.2, 0.3], grope, held), wave, j), le: [1, -0.3, -0.5], re: [-1, -0.3, -0.5],
+    lf: [0.15, 0.08 + (s > 0 ? j * 0.16 : 0), 0.12], rf: [-0.15, 0.08 + (s < 0 ? j * 0.16 : 0), -0.1], wd: [-0.4, 1, 0.1],
+  });
+}
 const CREACH = { wind: P({ chest: [-6, -20, 0], rh: [-0.34, 1.3, -0.1], wd: [-0.3, 0.8, 0.7] }, CO), hit: P({ chest: [24, 10, 0], rh: [-0.14, 1.34, 0.3], wd: [0.22, 0.12, 1], lh: [0.18, 1.3, 0.4] }, SITUP) };
 const CLIFT = P({ hip: [-14, 0, 0], chest: [-16, 0, 0], rh: [-0.12, 1.66, 0.06], re: [-1, 0.2, 0], wd: [0.12, 0.85, 0.6], lh: [0.2, 1.45, 0.2] }, CO);
 const CTOSS = P({ hip: [-40, 0, 0], chest: [-56, 0, 0], head: [-10, 0, 0], rh: [-0.18, 1.5, -0.56], re: [-1, 0.4, 0], wd: [0.05, 0.35, -1], lh: [0.24, 1.44, -0.5] }, CO);
@@ -408,6 +450,7 @@ function cotPose(f: Fighter, clock: number): Pose {
     }
     case 'throwing': {
       if (f.move === 'mob') return mix(CO, fanning(clock), ease(t / 14));
+      if (f.move === 'lash') return lashing(t);
       const back = f.move === 'throwB', mid = (THROW.escape + THROW.slam) / 2, end = back ? CTOSS : CANES.cane3.hit;
       return keys(t, [[0, CREACH.hit], [THROW.escape, CREACH.hit], [mid, CLIFT], [THROW.slam, end, snap], [THROW.slam + 6, end], [THROW.total, CO]]);
     }
@@ -1162,6 +1205,7 @@ function basePose(f: Fighter, clock: number, foe: Fighter): Pose {
       if (foe.move === 'climb') return mauled(foe.t);
       if (foe.move === 'clinch') return kneed(foe.t);
       if (foe.move === 'garlic') return stuffed(foe.t);
+      if (foe.move === 'lash') return lashed(foe.t);
       if (foe.move === 'armbar') return reaped(foe.t);
       if (foe.move === 'rnc') return submitted(foe.t);
       if (foe.move === 'zap') return shocked(foe.t);

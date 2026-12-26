@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
 import type { Plugin } from 'vite';
-import { Lobby, type Card, type Peer } from './lobby';
+import { Lobby, memoryShelf, type Card, type Peer } from './lobby';
 
 function frame(op: number, data: Buffer) {
   const n = data.length, head = n < 126 ? Buffer.from([0x80 | op, n]) : Buffer.from([0x80 | op, 126, n >> 8, n & 255]);
@@ -13,7 +13,8 @@ export function devLobby(): Plugin {
   return {
     name: 'dev-lobby', apply: 'serve',
     configureServer(server) {
-      const peers = new Map<string, Peer>(), lobby = new Lobby({ all: () => [...peers.values()], find: id => peers.get(id) });
+      const peers = new Map<string, Peer>(); let bell: ReturnType<typeof setTimeout> | undefined;
+      const lobby: Lobby = new Lobby({ all: () => [...peers.values()], find: id => peers.get(id) }, undefined, undefined, memoryShelf(at => { clearTimeout(bell); bell = setTimeout(() => lobby.wake(), at - Date.now()); }));
       server.httpServer?.on('upgrade', (req: IncomingMessage, sock: Duplex) => {
         if (new URL(req.url ?? '', 'http://x').pathname !== '/lobby') return;
         const key = createHash('sha1').update(req.headers['sec-websocket-key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');

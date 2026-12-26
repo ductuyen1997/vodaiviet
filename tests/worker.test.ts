@@ -12,8 +12,15 @@ beforeEach(() => {
   vi.stubGlobal('Response', class { status: number; constructor(public body: unknown, o: { status?: number } = {}) { this.status = o.status ?? 200; } });
 });
 function state() {
+  // SQLite giả: đúng bốn câu lệnh của worker.ts
+  const rows = new Map<string, string>(), alarms: number[] = [];
+  const query = (q: string, v: any[]) => {
+    if (q.startsWith('INSERT')) rows.set(v[0], v[1]); else if (q.startsWith('DELETE')) rows.delete(v[0]);
+    else if (q.startsWith('SELECT')) return [...rows].filter(([c]) => !v.length || c === v[0]).map(([, body]) => ({ body })); else if (!q.startsWith('CREATE')) throw new Error(q);
+    return [];
+  };
   const live: { ws: Sock; tags: string[] }[] = [];
-  return { live, acceptWebSocket: (ws: any, tags: string[] = []) => { live.push({ ws, tags }); }, getWebSockets: (t?: string) => live.filter(l => !t || l.tags.includes(t)).map(l => l.ws) as any[], setWebSocketAutoResponse() {} };
+  return { live, rows, alarms, acceptWebSocket: (ws: any, tags: string[] = []) => { live.push({ ws, tags }); }, getWebSockets: (t?: string) => live.filter(l => !t || l.tags.includes(t)).map(l => l.ws) as any[], setWebSocketAutoResponse() {}, storage: { sql: { exec: (q: string, ...v: any[]) => { const got = query(q, v); return { toArray: () => got }; } }, setAlarm: async (at: number) => { alarms.push(at); } } };
 }
 const Q = JSON.stringify({ t: 'queue', v: 'v1', char: 'lam' });
 
@@ -26,6 +33,14 @@ describe('máy chủ Cloudflare', () => {
     room = new LobbyRoom(st as any); room.webSocketMessage(a, '{"t":"r","d":"x"}'); expect(b.got.at(-1)).toEqual({ t: 'r', d: 'x' });
     st.live.shift(); room.webSocketClose(a); expect(b.got.at(-1)).toEqual({ t: 'gone' });
     room.webSocketMessage(b, new ArrayBuffer(4)); expect(b.shut).toBe(1003);
+  });
+  it('giải đấu còn nguyên sau khi ngủ, và hẹn giờ để tự bắt đầu', () => {
+    const st = state(), wake = () => new LobbyRoom(st as any); for (let i = 0; i < 4; i++) wake().fetch(); const s = made.map(p => p[1]) as any[], who = (i: number) => ({ v: 'v1', char: 'lam', name: `N${i}`, key: `khoa-rieng-${i}` });
+    wake().webSocketMessage(s[0], JSON.stringify({ t: 'cup-new', size: 4, open: true, ...who(0) })); const { code } = s[0].got[0];
+    for (let i = 1; i < 4; i++) wake().webSocketMessage(s[i], JSON.stringify({ t: 'cup-in', code, ...who(i) }));
+    expect(s[0].got.at(-1).slots.map((x: any) => x.name).sort()).toEqual(['N0', 'N1', 'N2', 'N3']); expect(st.alarms.at(-1)).toBeGreaterThan(Date.now());
+    const now = vi.spyOn(Date, 'now'); now.mockReturnValue(st.alarms.at(-1)!); wake().alarm(); expect(s[2].got.at(-1).stage).toBe('run');
+    now.mockReturnValue(st.alarms.at(-1)!); wake().alarm(); expect(s[2].got.at(-1)).toMatchObject({ t: 'match', cup: { n: 0 } }); now.mockRestore();
   });
   it('chỉ nhận kết nối từ trang game', async () => {
     const fetch = vi.fn(async () => 'ok'), env = { ORIGINS: 'https://a.example, https://b.example', LOBBY: { idFromName: (n: string) => n, get: () => ({ fetch }) } } as any;

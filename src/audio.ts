@@ -118,6 +118,10 @@ export function play(sim: Sim) {
         else if (e.what === 'rush') { hiss(500, 0.9, 0.6, 0.4, 2600); for (let i = 0; i < 5; i++) drum(i * 0.12, 0.6); }
         else if (e.what === 'lock') tone(880, 1300, 0.12, 0.18, 'square');
         break;
+      case 'cane': // tre quất vào lưng: tiếng vút rồi tiếng đét khô
+        if (e.what === 'turn') hiss(600, 1.4, 0.26, 0.35, 2000);
+        else { hiss(3400, 0.9, e.last ? 0.1 : 0.06, e.last ? 1 : 0.75, 900); tone(e.last ? 760 : 940, 260, 0.06, 0.4, 'triangle'); tone(1700, 1200, 0.03, 0.16, 'square'); }
+        break;
       case 'hip': hiss(700, 1.6, 0.2, 0.32, 2200); break;
       case 'swoop':
         if (e.what === 'call') { for (let i = 0; i < 16; i++) drum(i * 0.05, 0.2 + i * 0.02); hiss(900, 1.2, 0.3, 0.25, 2600); }
