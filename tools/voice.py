@@ -8,13 +8,14 @@ import librosa, numpy as np, soundfile as sf
 from vieneu import Vieneu
 
 SR, TAKES = 48000, 5
+LOW = 'hèo' # câu kết bằng tiếng này thì soi thêm dấu huyền
 SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src')
 # giọng có sẵn của model; pitch > 1 là đọc cao và nhanh hơn (giọng trẻ con)
 CAST = {
     'mc': ('Minh Đức', 1), 'lam': ('Hải Đăng', 1), 'som': ('Quang Sơn', 1), 'tu': ('Adam', 1.04), 'bay': ('Thái Sơn', 0.95), 'kha': ('Adam bựa', 1.05),
     'ken': ('Quốc Tuấn', 1), 'ong': ('Thiền Tâm Đức', 0.97), 'dode': ('Xuân Vĩnh', 1), 'sude': ('Ngọc Huyền', 1.17), 'de': ('Phạm Tuyên', 1.05),
     'dev': ('Đức Trí', 1.04), 'may': ('Mỹ Duyên', 1.02), 'hip': ('Thanh Bình', 1.06), 'robo': ('Minh Triết', 0.93),
-    'tuong': ('Quang Sơn', 0.95), 'hoi': ('Minh Triết', 0.97), 'quan': ('Thiện Minh', 0.9), 'vua': ('Quang Sơn', 0.92),
+    'tuong': ('Quang Sơn', 0.95), 'hoi': ('Minh Triết', 0.97), 'quan': ('Thiện Minh', 0.95), 'vua': ('Minh Đức', 0.9), # vua không dùng Quang Sơn: giọng này đọc "hèo" thành "heo"
 }
 
 def metal(x):
@@ -44,6 +45,19 @@ def feat(x):
 def far(a, b):
     D, path = librosa.sequence.dtw(a, b); return D[-1, -1] / len(path)
 
+def sunk(x):
+    """tiếng cuối mang dấu huyền phải thấp hơn cả câu và đi xuống, không thì nghe thành thanh ngang; trả về điểm phạt"""
+    f, _, _ = librosa.pyin(librosa.resample(x, orig_sr=SR, target_sr=16000), fmin=50, fmax=420, sr=16000, frame_length=1024, hop_length=160)
+    g = f[-36:]; g = g[~np.isnan(g)]
+    if len(g) < 9: return 9
+    n = len(g) // 3; mid = np.nanmedian(f); a, b, c = (np.median(v) / mid for v in (g[:n], g[n:2 * n], g[2 * n:]))
+    return max(0, a - 0.95) * 20 + max(0, b - 0.9) * 20 + max(0, c - a + 0.08) * 20
+
+def level(x):
+    """san đều to nhỏ trong câu để tiếng cuối không chìm"""
+    e = np.sqrt(np.convolve(x ** 2, np.hanning(int(SR * 0.16)) / (SR * 0.08), 'same')); e = np.maximum(e, e.max() * 0.18)
+    return x * (e.max() / e) ** 0.6
+
 def pick(takes, words):
     """điểm = khác các bản kia bao nhiêu + dài ngắn lệch bao nhiêu so với số tiếng"""
     n = len(words.replace('!', ' ').replace(',', ' ').split()); F = [feat(t) for t in takes]; out = []
@@ -58,8 +72,10 @@ def main():
         voice, pitch = CAST[who]
         for key, words in said.items():
             if only and who not in only and f'{who}-{key}' not in only: continue
-            takes = [t for t in (trim(np.asarray(tts.infer(words, voice=voice), dtype=np.float32)) for _ in range(TAKES)) if len(t) > 0.12 * SR]
-            i, score = pick(takes, words); x = takes[i]
+            takes = [t for t in (trim(np.asarray(tts.infer(words, voice=voice), dtype=np.float32)) for _ in range(TAKES * (2 if words.rstrip('!.').endswith(LOW) else 1))) if len(t) > 0.12 * SR]
+            i, score = pick(takes, words); low = words.rstrip('!.').endswith(LOW)
+            if low: score = [a + sunk(t) for a, t in zip(score, takes)]; i = int(np.argmin(score))
+            x = level(takes[i]) if low else takes[i]
             if pitch != 1: x = librosa.resample(x, orig_sr=SR * pitch, target_sr=SR)
             if who == 'robo': x = metal(x)
             x = np.tanh(x / np.abs(x).max() * 1.5); loud = np.sqrt(np.mean(x[np.abs(x) > 0.05] ** 2)); x = x * min(0.95 / np.abs(x).max(), 0.24 / loud)
