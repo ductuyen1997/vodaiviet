@@ -155,6 +155,8 @@ function announce() {
       else if (e.what === 'smash') note(e.who, 'Choang!');
       else if (e.what === 'lock') note(foe, 'Bước ngang né chai!');
     }
+    else if (e.type === 'grab') { const f = sim.f.find(f => f.state === 'throwing' && f.move === 'gnp'); if (f) note(f.id, `${MOVES.gnp.name}!`); }
+    else if (e.type === 'hoist') { if (e.what === 'grab') note(e.who, `${MOVES[sim.f[e.who].move ?? 'toeH'].name}!`); }
     else if (e.type === 'cart') { if (e.what !== 'kick') note(e.who, e.what === 'stop' ? 'Hụt rồi! Tới gần võng, ngồi + đấm để nằm lại' : 'Nằm lại cho khỏe!'); }
     else if (e.type === 'spear') note(e.who, { throw: 'Phóng lợn!', stick: 'Hụt rồi! Tới gần dao, ngồi + đấm để nhặt', drop: 'Tới gần dao, ngồi + đấm để nhặt', pick: 'Có hàng lại rồi!' }[e.what]);
     else if (e.type === 'zap') { if (e.what === 'jolt') note(e.who, 'Giật ngược!'); }

@@ -2,8 +2,8 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { MOVES } from '../sim/moves';
-import { ARMBAR, GARLIC, RNC, SCISSOR, type Fighter } from '../sim/sim';
-import { blendFrames, jam, mix, poseFor, SALUTE, saluteOf, unwind, type Pose, type V3, fanning, hasFan, onCot, onRope, wrist } from './poses';
+import { HOIST, LEGBAR, ARMBAR, GARLIC, RNC, SCISSOR, type Fighter } from '../sim/sim';
+import { blendFrames, jam, mix, poseFor, SALUTE, saluteOf, unwind, type Pose, type V3, fanning, hasFan, onCot, onRope, wrist, ankle } from './poses';
 import { buildCane, buildFan, CANE_TIP, Cot } from './cot';
 import { buildGarlic } from './props';
 import { Rope } from './rope';
@@ -663,6 +663,19 @@ export class Rig {
     const S = THREE.MathUtils.smoothstep, on = f.state === 'throwing', a = on ? f : foe, o = on ? foe : f;
     if (a.state !== 'throwing' || (o.state !== 'thrown' && o.state !== 'down')) return p;
     const pull = (from: V3, world: THREE.Vector3, w: number): V3 => { const b = this.inner.worldToLocal(world); return [from[0] + (b.x - from[0]) * w, from[1] + (b.y - from[1]) * w, from[2] + (b.z - from[2]) * w]; };
+    if (a.move === 'legbar') {
+      const w = S(a.t, 0, 9) * (1 - S(a.t, LEGBAR.release, LEGBAR.release + 8)); if (w <= 0) return p;
+      this.placeBody(p);
+      const at = (dx: number, dy: number, dz: number) => { const q = ankle(a.t), x = q[0] + dx, z = q[2] + dz, s = Math.sin(a.face), c = Math.cos(a.face); return new THREE.Vector3(a.x + x * c + z * s, a.y + q[1] + dy, a.z - x * s + z * c); };
+      return on ? { ...p, lh: pull(p.lh, at(0.05, 0.05, 0.03), w), rh: pull(p.rh, at(-0.05, 0.03, 0.12), w), le: [1, -0.3, 0], re: [-1, -0.3, 0] } : { ...p, lf: pull(p.lf, at(0, 0, 0), w), lk: [0, 0, 1] };
+    }
+    if (a.move === 'toeH') {
+      const w = S(a.t, 0, HOIST.grab) * (1 - S(a.t, HOIST.toss - 3, HOIST.toss)); if (w <= 0 || !on) return p;
+      this.placeBody(p); foeRig.pelvis.updateWorldMatrix(true, false);
+      // hai người quay mặt vào nhau nên chân trái kẹp bên phải đối thủ
+      const side = (x: number) => foeRig.pelvis.localToWorld(new THREE.Vector3(x, 0.14, -0.02));
+      return { ...p, lf: pull(p.lf, side(-0.2), w), rf: pull(p.rf, side(0.2), w) };
+    }
     if (a.move === 'armbar') {
       const w = S(a.t, 1, 9) * (1 - S(a.t, ARMBAR.release, ARMBAR.release + 8)); if (w <= 0) return p;
       this.placeBody(p);

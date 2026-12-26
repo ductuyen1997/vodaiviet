@@ -173,6 +173,7 @@ export type GameEvent =
   | { type: 'bot'; what: 'call' | 'key' | 'granted' | 'enter' | 'lock' | 'shot' | 'leave'; x: number; y: number; z: number; who: 0 | 1; /** đạn bay được bao xa */ d?: number }
   | { type: 'swoop'; what: 'call' | 'sway' | 'lock' | 'go' | 'miss'; x: number; y: number; z: number; who: 0 | 1 }
   | { type: 'cane'; what: 'turn' | 'whack'; last?: boolean; x: number; y: number; z: number; who: 0 | 1 }
+  | { type: 'hoist'; what: 'grab' | 'toss'; x: number; y: number; z: number; who: 0 | 1 }
   | { type: 'cart'; what: 'kick' | 'stop' | 'sit'; x: number; y: number; z: number; who: 0 | 1 }
   | { type: 'hip'; what: 'spin'; x: number; y: number; z: number; who: 0 | 1 }
   | { type: 'round'; n: number }
@@ -210,6 +211,10 @@ export const GARLIC = { pull: 14, first: 26, beat: 13, jams: 3, release: 62, cou
 /** bẻ tay: kéo sát, quét ngã, ngồi xuống vắt chân qua người, ngả ra ghì theo nhịp, rồi bẻ. seat: từ hông tới vai người nằm; side: vai lệch khỏi cổ về phía chân */
 export const ARMBAR = { grab: 14, slam: 34, sit: 48, lock: 62, first: 68, beat: 12, cranks: 3, snap: 106, release: 116, total: 138, gap: 0.75, seat: 0.46, side: 0.14 };
 /** siết cổ sau lưng: xoay lưng đối thủ lại, vòng tay qua cổ, kéo ngồi xuống sàn, siết theo nhịp, đối thủ đập tay rồi lịm đi */
+/** bẻ chân: ôm chân nhấc lên, kéo ngã ngửa, ngồi xuống kẹp chân đối thủ giữa hai đùi, ngả ra ghì theo nhịp, rồi bẻ. gap là từ hông người bẻ tới hông người nằm */
+export const LEGBAR = { grab: 14, slam: 32, sit: 46, lock: 58, first: 64, beat: 12, cranks: 3, snap: 102, release: 112, total: 134, gap: 0.78 };
+/** vật ngã rồi đấm: ôm hai chân, đè ngã, trườn lên ngồi cưỡi ngang bụng, đấm theo nhịp, cú chót, rồi đứng dậy lùi ra */
+export const POUND = { slam: 28, mount: 42, first: 50, beat: 10, hits: 5, last: 108, release: 116, total: 138, each: 4, fall: 12, back: 0.8 };
 export const RNC = { spin: 6, turn: 24, wrap: 34, fall: 54, first: 64, beat: 14, squeezes: 5, tap: 104, last: 140, release: 150, total: 182, gap: 0.31 };
 /** phóng dao: tốc độ (mét/khung), dài từ tay tới mũi, đoạn cuối chúi xuống, tầm với tay nhặt, khung cầm được dao, khung nhặt xong */
 export const SPEAR = { speed: 0.21, tip: 1.27, dive: 1.5, past: 1.6, fall: 24, near: 1.15, grab: 14, pickup: 26 };
@@ -230,6 +235,8 @@ export const HEADSPIN = { first: 5, beat: 9, hits: 3, last: 34, total: 66, walk:
 export const HORSE = { first: 16, beat: 16, hits: 4, last: 80, total: 120, gap: 1.12 };
 /** gậy ông đập lưng mày: chộp vai, xoay lưng đối thủ lại, quất theo nhịp, gậy chót làm đối thủ quay tít rồi ngã. fall là phần sát thương của cú ngã */
 export const LASH = { grab: 10, turn: 30, first: 42, beat: 13, hits: 4, last: 104, out: 122, total: 146, each: 7, fall: 6, gap: 1.05 };
+/** gắp chân quăng: kẹp chặt, nhấc lên hết cỡ, đu ra sau lấy đà, buông; squeeze là phần sát thương lúc kẹp, lift là nhấc cao mấy mét, climb là người đu dây tự leo lên mấy mét */
+export const HOIST = { grab: 9, up: 36, back: 50, toss: 62, total: 88, squeeze: 8, gap: 0.62, lift: 1.05, climb: 0.5 };
 export const JOLT = { damage: 4, stun: 8 };
 export const SCISSOR_ARM = 0.58;
 /** đạp võng: khung bước xuống đất, lùi ra sau mấy mét, võng nằm trước mặt bao xa, tốc độ lăn (mét/khung), lăn tối đa mấy khung, đầu võng nhô ra trước, khung võng về tới nơi tính từ cuối đòn; hụt thì đứng ngó theo mấy khung, đứng gần chừng nào thì leo lên được, leo mất mấy khung, đánh dưới đất còn mấy phần lực */
@@ -654,7 +661,8 @@ export class Sim {
     // P+K+G thường không chạm cùng một khung: đang lỡ ra đòn khác thì đổi sang gọi xe
     if (f.buf?.btn === 'X' && f.t <= 5) return this.startMove(f, setOf(f).X!);
     // vừa ra đòn mà bấm thêm phím thứ hai trong 3 khung: đổi thành vật hoặc tuyệt chiêu
-    if ((f.buf?.btn === 'T' || f.buf?.btn === 'S' || f.buf?.btn === 'KG' && !m.cart) && f.t <= 4 && !m.throwDir && !m.super) return this.startMove(f, this.command(f, o)!);
+    if ((f.buf?.btn === 'T' || f.buf?.btn === 'S' || f.buf?.btn === 'KG' && f.move !== setOf(f).KG) && f.t <= 4 && !m.throwDir && !m.super) return this.startMove(f, this.command(f, o)!);
+    if (f.t === m.rise) f.low = false;
     if (m.circular) { if (f.t < m.startup) this.turnTo(f, o, 0.08); }
     else if (f.t <= 3) this.turnTo(f, o, 0.05);
     if (f.t <= m.startup) this.walk(f, m.advance / m.startup);
@@ -719,6 +727,7 @@ export class Sim {
         if (m.scissor && upright && !blocked && !trade) this.beginScissor(f, o);
         else if (m.climb) { if (!trade) this.beginClimb(f, o); }
         else if (m.belt && upright && !blocked && !trade) this.beginChoke(f, o);
+        else if ((m.hoist || m.legbar) && upright && !blocked && !trade) this.beginHoist(f, o);
         else if ((m.clinch || m.garlic || m.lock || m.drill || m.lash) && upright && !blocked && !trade) this.beginClimb(f, o);
         else {
           if (m.super && !blocked) this.events.push({ type: 'super', x: o.x, y: 1.15, z: o.z, who: f.id });
@@ -914,6 +923,35 @@ export class Sim {
       } else if (c > 0 && c % C.cough === 0) this.events.push({ type: 'garlic', what: 'cough', ...at });
     }
     if (a.t >= C.total) this.set(a, 'idle');
+  }
+
+  private beginHoist(a: Fighter, o: Fighter) {
+    this.beginThrow(a, o);
+    a.gripDist = this.dist();
+    this.hitstop = 5;
+    this.events.push({ type: 'hoist', what: 'grab', x: o.x, y: 1.1, z: o.z, who: a.id });
+  }
+
+  /** Cô Mây kẹp hai chân ngang hông đối thủ, leo dây nhấc bổng lên, đu ra sau lấy đà rồi quăng */
+  private updateHoist(a: Fighter, o: Fighter) {
+    const C = HOIST, m = MOVES.toeH, s = Exact.sin(a.face), c = Exact.cos(a.face);
+    const part = (from: number, to: number) => { const u = Math.max(0, Math.min(1, (a.t - from) / (to - from))); return u * u * (3 - 2 * u); };
+    a.y = C.climb * (part(C.grab, C.up) - part(C.toss, C.total - 4));
+    if (o.state === 'thrown') {
+      const near = Math.min(C.gap, a.gripDist), d = a.gripDist + (near - a.gripDist) * part(0, C.grab) - 0.12 * part(C.up, C.back) + 0.45 * part(C.back, C.toss);
+      o.x = a.x + s * d; o.z = a.z + c * d; o.y = C.lift * part(C.grab, C.up) + 0.12 * part(C.up, C.back) - 0.1 * part(C.back, C.toss);
+      const at = { x: o.x, y: o.y + 1, z: o.z, who: a.id };
+      if (a.t === C.grab) { o.hp = Math.max(1, o.hp - C.squeeze); this.hitstop = 3; this.events.push({ type: 'pound', last: false, ...at }); }
+      if (a.t >= C.toss) {
+        o.hp = Math.max(0, o.hp - (m.damage - C.squeeze));
+        this.set(o, 'air');
+        o.juggle = MAX_JUGGLE; o.hitHeight = 'mid'; o.vy = 0.045; o.vx = s * m.push; o.vz = c * m.push;
+        this.hitstop = 6;
+        this.last = { attacker: a.id, move: 'toeH', advantage: null, damage: m.damage, result: 'hit' };
+        this.events.push({ type: 'hoist', what: 'toss', ...at }, { type: 'hit', ...at, power: 22, counter: false });
+      }
+    }
+    if (a.t >= C.total) { a.y = 0; this.set(a, 'idle'); }
   }
 
   /** gậy ông đập lưng mày: ngồi nguyên trên võng, xoay đối thủ quay lưng lại mà quất */
@@ -1531,6 +1569,59 @@ export class Sim {
     if (a.t >= C.total) this.set(a, 'idle');
   }
 
+  private updateLegbar(a: Fighter, o: Fighter) {
+    const C = LEGBAR, m = MOVES.legbar, fall = 6, each = 5, s = Exact.sin(a.face), c = Exact.cos(a.face);
+    const at = { x: a.x + s * 0.2, y: 0.42, z: a.z + c * 0.2, who: a.id }, n = a.t - C.first;
+    if (o.state === 'thrown' || o.state === 'down' && a.t <= C.release) {
+      // chỗ nằm mà lọt ra ngoài mép thì cả hai xê vào trong
+      const u = Math.min(1, a.t / C.grab), d = a.gripDist + (C.gap - a.gripDist) * u * u * (3 - 2 * u), lim = RING - 0.15;
+      const into = (v: number) => Math.max(-0.05, Math.min(0.05, Math.max(-lim, Math.min(lim, v)) - v));
+      a.x += into(a.x + s * d); a.z += into(a.z + c * d);
+      o.x = a.x + s * d; o.z = a.z + c * d;
+    }
+    if (o.state === 'thrown') {
+      if (a.t >= C.slam) { this.slam(a, o, Math.min(fall, o.hp - 1), 0); this.hitstop = 5; }
+    } else if (o.state === 'down' && a.t <= C.release) {
+      if (a.t <= C.snap) o.t = Math.min(o.t, 20); // còn bị khóa thì không dậy được
+      if (a.t === C.snap) {
+        o.hp = Math.max(0, o.hp - (m.damage - fall - C.cranks * each)); o.t = 8;
+        this.hitstop = 13;
+        this.last = { attacker: a.id, move: 'legbar', advantage: null, damage: m.damage, result: 'throw' };
+        this.events.push({ type: 'lock', what: 'snap', ...at }, { type: 'hit', ...at, power: 24, counter: false });
+      } else if (n >= 0 && n % C.beat === 0 && n / C.beat < C.cranks) {
+        o.hp = Math.max(1, o.hp - each);
+        this.events.push({ type: 'lock', what: 'crank', ...at });
+      }
+    }
+    if (a.t >= C.total) this.set(a, 'idle');
+  }
+
+  /** vật hai chân, ngồi cưỡi lên bụng mà đấm; người bị vật nằm nguyên chỗ đang đứng nên không rơi đài */
+  private updatePound(a: Fighter, o: Fighter) {
+    const C = POUND, m = MOVES.gnp, s = Exact.sin(a.face), c = Exact.cos(a.face);
+    const part = (from: number, to: number) => { const u = Math.max(0, Math.min(1, (a.t - from) / (to - from))); return u * u * (3 - 2 * u); };
+    if (a.t === 1) a.gripDist = this.dist();
+    const near = Math.min(0.62, a.gripDist), d = a.gripDist + (near - a.gripDist) * part(0, THROW.escape) - (near + 0.06) * part(C.slam, C.mount) + (C.back + 0.06) * part(C.release, C.total - 4);
+    const x = o.x - s * d, z = o.z - c * d, lim = RING - 0.1;
+    if (o.state === 'thrown' || o.state === 'down') { a.x = Math.max(-lim, Math.min(lim, x)); a.z = Math.max(-lim, Math.min(lim, z)); }
+    if (o.state === 'thrown') {
+      if (a.t >= C.slam) { this.slam(a, o, Math.min(C.fall, o.hp - 1), 0); this.hitstop = 7; }
+    } else if (o.state === 'down' && a.t <= C.last) {
+      o.t = Math.min(o.t, 20); // còn bị cưỡi thì không dậy được
+      const n = a.t - C.first, at = { x: o.x + s * 0.62, y: 0.3, z: o.z + c * 0.62, who: a.id };
+      if (a.t === C.last) {
+        o.hp = Math.max(0, o.hp - (m.damage - C.fall - C.hits * C.each)); o.t = 4;
+        this.hitstop = 11;
+        this.last = { attacker: a.id, move: 'gnp', advantage: null, damage: m.damage, result: 'throw' };
+        this.events.push({ type: 'pound', last: true, ...at }, { type: 'hit', ...at, power: 24, counter: false });
+      } else if (n >= 0 && n % C.beat === 0 && n / C.beat < C.hits) {
+        o.hp = Math.max(1, o.hp - C.each); this.hitstop = 2;
+        this.events.push({ type: 'pound', last: false, ...at });
+      }
+    }
+    if (a.t >= C.total) this.set(a, 'idle');
+  }
+
   private updateRnc(a: Fighter, o: Fighter) {
     const C = RNC, m = MOVES.rnc, each = 8, sx = Exact.sin(a.face), cz = Exact.cos(a.face);
     const part = (from: number, to: number) => { const u = Math.max(0, Math.min(1, (a.t - from) / (to - from))); return u * u * (3 - 2 * u); };
@@ -1589,15 +1680,18 @@ export class Sim {
     if (a.move === 'zap') return this.updateZap(a, o);
     if (a.move === 'mob') return this.updateMob(a, o);
     if (a.move === 'armbar') return this.updateArmbar(a, o);
+    if (a.move === 'legbar') return this.updateLegbar(a, o);
     if (a.move === 'rnc') return this.updateRnc(a, o);
     if (a.move === 'choke') return this.updateChoke(a, o);
     if (a.move === 'climb') return this.updateClimb(a, o);
     if (a.move === 'clinch') return this.updateClinch(a, o);
     if (a.move === 'garlic') return this.updateGarlic(a, o);
     if (a.move === 'lash') return this.updateLash(a, o);
+    if (a.move === 'toeH') return this.updateHoist(a, o);
     if (a.move === 'headS' || a.move === 'horse') return this.updateDrill(a, o);
     const id = a.move!, m = MOVES[id], back = m.throwDir === 'back';
     if (a.t <= THROW.escape && o.buf?.btn === 'T' && o.buf.dir.f === back) return this.breakThrow(a, o);
+    if (id === 'gnp') return this.updatePound(a, o);
     if (o.state === 'thrown') {
       const u = Math.min(1, Math.max(0, (a.t - THROW.escape) / (THROW.slam - THROW.escape)));
       const d = back ? 0.72 - 2.4 * u * u : 0.72 + 0.35 * u;

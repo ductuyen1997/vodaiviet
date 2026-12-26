@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AI } from '../src/sim/ai';
 import { MOVES, type MoveId } from '../src/sim/moves';
 import { onRope, poseFor } from '../src/render/poses';
-import { MAX_HP, NO_INPUT, POWER, RING, Sim, SWOOP, type Input } from '../src/sim/sim';
+import { HOIST, MAX_HP, NO_INPUT, POWER, RING, Sim, SWOOP, type Input } from '../src/sim/sim';
 
 const I = (o: Partial<Input> = {}): Input => ({ ...NO_INPUT, ...o });
 const run = (s: Sim, n: number, a: Partial<Input> = {}, b: Partial<Input> = {}) => { for (let i = 0; i < n; i++) s.step(I(a), I(b)); };
@@ -24,9 +24,24 @@ const DODGE = (s: Sim) => ({ u: s.swoop?.phase === 'aim' && s.swoop.t >= SWOOP.l
 describe('Cô Mây', () => {
   it.each([
     ['toe1', { p: true }], ['toeT', { r: true, p: true }], ['toeL', { d: true, p: true }], ['toeU', { d: true, r: true, p: true }], ['toeK', { k: true }], ['toeJ', { u: true, k: true }],
-    ['toeS', { d: true, k: true }], ['toeF', { r: true, k: true }], ['toeB', { l: true, k: true }], ['toeX', { p: true, k: true }],
+    ['toeS', { d: true, k: true }], ['toeF', { r: true, k: true }], ['toeB', { l: true, k: true }], ['toeX', { p: true, k: true }], ['toeH', { k: true, g: true }],
   ] as [MoveId, Partial<Input>][])('%s: ra đúng phím và trúng đích', (id, input) => {
-    const s = vs(1.2); run(s, 2, input); run(s, 60); expect(s.last?.move).toBe(id); expect(s.f[1].hp).toBeLessThan(MAX_HP);
+    const s = vs(1.2); run(s, 2, input); run(s, id === 'toeH' ? 120 : 60); expect(s.last?.move).toBe(id); expect(s.f[1].hp).toBeLessThan(MAX_HP);
+  });
+  const KG = { k: true, g: true };
+  it('gắp chân quăng: nhấc bổng lên cao rồi quăng ra xa, xong cả hai đứng dậy bình thường', () => {
+    for (const gap of [0.8, 1.2, 1.6]) {
+      const s = vs(gap); run(s, 2, KG); let high = 0, held = 0; const x0 = s.f[1].x;
+      for (let i = 0; i < 260; i++) { run(s, 1); if (s.f[1].state === 'thrown') { held++; high = Math.max(high, s.f[1].y); } }
+      expect(high, `cách ${gap}`).toBeGreaterThan(1); expect(held).toBeGreaterThan(HOIST.toss - 5); expect(s.f[1].hp).toBe(MAX_HP - MOVES.toeH.damage);
+      expect(s.f[1].x - x0).toBeGreaterThan(1); expect(s.f[1].x - x0).toBeLessThan(3.2); expect(s.f[0].y).toBe(0); expect(s.f.every(f => s.isNeutral(f))).toBe(true);
+    }
+  });
+  it('gắp chân quăng: đứng thủ đỡ được, bước ngang né được, ngồi thì không; không cần năng lượng', () => {
+    const g = vs(1.2); run(g, 2, KG, { g: true }); run(g, 60, {}, { g: true }); expect(g.f[1].hp).toBe(MAX_HP); expect(g.last?.result).toBe('guard');
+    const u = vs(1.2); run(u, 2, KG); run(u, 6); run(u, 1, {}, { u: true }); run(u, 60); expect(u.f[1].hp).toBe(MAX_HP);
+    const d = vs(1.2); d.f[0].power = 0; run(d, 2, KG, { d: true }); run(d, 100, {}, { d: true }); expect(d.f[1].hp).toBeLessThan(MAX_HP);
+    const x = vs(1.2); run(x, 1, KG); run(x, 2, X); run(x, 4, X); expect(x.f[0].state).toBe('call');
   });
   it('đu đưa mỗi lúc một xa rồi lao tới sút văng người đứng yên, xong về chỗ cũ', () => {
     const r = call(vs());

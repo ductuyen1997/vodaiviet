@@ -34,6 +34,8 @@ export interface Move {
   hop?: boolean;
   /** người đánh đang ngồi: đòn cao đánh hụt */
   crouching?: boolean;
+  /** chỉ thấp người tới khung này rồi bật dậy */
+  rise?: number;
   /** tuyệt chiêu: trúng người đang đứng thì chuyển sang màn kẹp cổ quật ngã */
   scissor?: boolean;
   super?: boolean;
@@ -53,6 +55,10 @@ export interface Move {
   lash?: boolean;
   /** phóng binh khí đi: trúng hay không do cây dao đang bay quyết định */
   hurl?: boolean;
+  /** trúng thì ôm chân kéo ngã rồi khóa gối */
+  legbar?: boolean;
+  /** trúng thì hai chân kẹp hông, nhấc bổng lên rồi quăng */
+  hoist?: boolean;
   /** đạp chiếc võng lăn đi: trúng hay không do chiếc võng quyết định */
   cart?: boolean;
   /** đánh từ xa, không chạm vào người đối thủ */
@@ -63,23 +69,23 @@ export interface Move {
 
 export type MoveId =
   | 'jab' | 'cross' | 'finishP' | 'finishK' | 'elbow' | 'lowP' | 'upper'
-  | 'highK' | 'sideK' | 'spinK' | 'sweep' | 'flyK' | 'groundP' | 'throwF' | 'throwB' | 'scissor' | 'shinK'
+  | 'highK' | 'sideK' | 'spinK' | 'sweep' | 'flyK' | 'groundP' | 'throwF' | 'throwB' | 'gnp' | 'scissor' | 'shinK'
   // binh khí của Tú Phố
   | 'thrust' | 'slash' | 'chop' | 'lunge' | 'poke' | 'poleUp' | 'stomp' | 'poleSpin' | 'poleSweep' | 'rush' | 'ride' | 'hurl'
   // chưởng của Thầy Bảy
   | 'palm' | 'palm2' | 'twinPalm' | 'qi' | 'choke' | 'zap'
   // Muay Thái của Somchai
-  | 'roundK' | 'lowK' | 'teep' | 'backElbow' | 'clinch' | 'climb'
+  | 'roundK' | 'lowK' | 'teep' | 'faceK' | 'backElbow' | 'clinch' | 'climb'
   // múa quạt và củ tỏi của Khá Bảnh
   | 'fanSlap' | 'garlic' | 'fan'
   // đòn khóa của Kenji
-  | 'armbar' | 'rnc'
+  | 'armbar' | 'legbar' | 'rnc'
   // gậy tre và chiếc võng của Thầy Ông Nội
   | 'cane1' | 'cane2' | 'cane3' | 'caneT' | 'caneL' | 'caneU' | 'caneS' | 'caneG' | 'swingK' | 'hopK' | 'ramK' | 'cotK' | 'spinB' | 'lash' | 'mob'
   // bàn phím và robot của Anh IT
   | 'key1' | 'key2' | 'key3' | 'keyT' | 'keyL' | 'keyU' | 'keyB' | 'keyG' | 'keyS' | 'bot'
   // đòn chân trên dây của Cô Mây
-  | 'toe1' | 'toe2' | 'toe3' | 'toeT' | 'toeL' | 'toeU' | 'toeK' | 'toeJ' | 'toeS' | 'toeF' | 'toeB' | 'toeG' | 'toeX' | 'swoop'
+  | 'toe1' | 'toe2' | 'toe3' | 'toeT' | 'toeL' | 'toeU' | 'toeK' | 'toeJ' | 'toeS' | 'toeF' | 'toeB' | 'toeG' | 'toeH' | 'toeX' | 'swoop'
   // trồng chuối của B-boy Tèo
   | 'hip1' | 'hip2' | 'hip3' | 'hipT' | 'hipL' | 'hipU' | 'hipK' | 'hipJ' | 'hipS' | 'hipF' | 'hipB' | 'hipG' | 'headS' | 'horse';
 
@@ -234,6 +240,10 @@ export const MOVES: Record<MoveId, Move> = {
     name: 'Đạp teep', cmd: '→ K', height: 'mid', startup: 13, active: 3, recovery: 19, damage: 13,
     reach: 1.55, width: NARROW, onHit: 1, onGuard: -8, effect: 'stun', counterEffect: 'knockdown', advance: 0.12, push: 0.048,
   },
+  faceK: { // thụp xuống đi hai bước dưới đòn cao, rồi bật dậy đạp thẳng vào mặt
+    name: 'Thụp người đạp mặt', cmd: 'K+G', height: 'high', startup: 38, active: 3, recovery: 27, damage: 36,
+    reach: 1.5, width: NARROW, onHit: 0, onGuard: -14, effect: 'knockdown', advance: 1.6, push: 0.05, crouching: true, rise: 31,
+  },
   backElbow: {
     name: 'Chỏ xoay', cmd: '← K', height: 'high', startup: 21, active: 3, recovery: 26, damage: 26,
     reach: 1.2, width: 0.9, circular: true, onHit: 0, onGuard: -13, effect: 'knockdown', advance: 0.35, push: 0.035,
@@ -261,6 +271,10 @@ export const MOVES: Record<MoveId, Move> = {
   armbar: { // damage là tổng cú quét ngã, các nhịp ghì và cú bẻ
     name: 'Tuyệt chiêu Armbar bẻ tay', cmd: 'P+K', height: 'high', startup: 21, active: 4, recovery: 32, damage: 56,
     reach: 1.15, width: NARROW, onHit: 0, onGuard: -19, effect: 'knockdown', advance: 1.0, push: 0.03, super: true, lock: true,
+  },
+  legbar: { // lao thấp ôm chân: chỉ thủ ngồi mới đỡ được. damage là tổng cú ngã, các nhịp ghì và cú bẻ
+    name: 'Kneebar bẻ chân', cmd: 'K+G', height: 'low', startup: 23, active: 3, recovery: 31, damage: 40,
+    reach: 1.15, width: NARROW, onHit: 0, onGuard: -19, effect: 'knockdown', advance: 0.9, push: 0.03, crouching: true, legbar: true,
   },
   rnc: { // damage là tổng cả lượt siết
     name: 'Tuyệt chiêu Siết cổ submission', cmd: 'P+K+G', height: 'high', startup: 25, active: 4, recovery: 36, damage: 88,
@@ -414,6 +428,10 @@ export const MOVES: Record<MoveId, Move> = {
     name: 'Thả gót', cmd: '↓ P (địch nằm)', height: 'low', startup: 18, active: 3, recovery: 24, damage: 12,
     reach: 1.75, width: 0.7, onHit: 0, onGuard: -8, effect: 'stun', advance: 0.4, push: 0, ground: true, crouching: true,
   },
+  toeH: { // damage là tổng cả cú kẹp và cú quăng
+    name: 'Gắp chân quăng', cmd: 'K+G', height: 'mid', startup: 21, active: 3, recovery: 28, damage: 34,
+    reach: 1.35, width: 0.42, onHit: 0, onGuard: -17, effect: 'knockdown', advance: 0.45, push: 0.04, hoist: true,
+  },
   toeX: {
     name: 'Tuyệt chiêu Lốc xoáy', cmd: 'P+K', height: 'mid', startup: 28, active: 4, recovery: 36, damage: 46,
     reach: 1.5, width: 0.45, onHit: 0, onGuard: -23, effect: 'knockdown', advance: 1.3, push: 0.056, super: true,
@@ -482,6 +500,10 @@ export const MOVES: Record<MoveId, Move> = {
   },
   throwF: {
     name: 'Quật trước', cmd: 'P+G', height: 'high', startup: 10, active: 1, recovery: 24, damage: 40,
+    reach: 1.1, width: 0.5, onHit: 0, onGuard: 0, effect: 'knockdown', advance: 0.12, push: 0, throwDir: 'front',
+  },
+  gnp: { // damage là tổng cú vật, các cú đấm và cú chót
+    name: 'Vật ngã ground and pound', cmd: 'P+G', height: 'high', startup: 10, active: 1, recovery: 24, damage: 42,
     reach: 1.1, width: 0.5, onHit: 0, onGuard: 0, effect: 'knockdown', advance: 0.12, push: 0, throwDir: 'front',
   },
   throwB: {

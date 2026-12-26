@@ -298,6 +298,14 @@ describe('Somchai', () => {
     s.f[0].x = -gap / 2; s.f[1].x = gap / 2; return s;
   };
   const X = { p: true, k: true, g: true };
+  it('thụp người đi hai bước rồi đạp mặt: luồn dưới đòn cao, đạp ngã người đứng; ngồi thì né, đứng thủ thì đỡ, bước ngang thì thoát', () => {
+    const KG = { k: true, g: true }, go = (gap: number, foe: Partial<Input>) => { const s = vs(gap); s.f[0].power = 0; run(s, 2, KG, foe); run(s, 56, {}, foe); return s; };
+    for (const gap of [0.8, 1.6, 2.9]) { const s = go(gap, {}); expect(s.last, `cách ${gap}`).toMatchObject({ move: 'faceK', result: 'hit' }); expect(s.f[1].hp).toBe(MAX_HP - MOVES.faceK.damage); }
+    expect(go(1.6, { d: true }).f[1].hp).toBe(MAX_HP);
+    const g = go(1.6, { g: true }); expect(g.last?.result).toBe('guard'); expect(g.f[1].hp).toBe(MAX_HP);
+    const u = vs(1.6); run(u, 26, KG); run(u, 1, {}, { u: true }); run(u, 50); expect(u.f[1].hp).toBe(MAX_HP);
+    const j = vs(1.4); run(j, 2, KG, { p: true }); run(j, 56); expect(j.f[0].hp).toBe(MAX_HP); expect(j.f[1].hp).toBeLessThan(MAX_HP); expect(j.f[0].low).toBe(false);
+  });
   it.each([['roundK', { k: true }], ['lowK', { d: true, k: true }], ['teep', { r: true, k: true }], ['backElbow', { l: true, k: true }], ['clinch', { p: true, k: true }]] as [MoveId, Partial<Input>][])('%s: ra đúng đòn, trúng, và đỡ được', (id, input) => {
     const s = vs(1); tap(s, input, {}, 200); expect(s.last?.move).toBe(id); expect(s.f[1].hp).toBe(MAX_HP - MOVES[id].damage);
     const g = vs(1); tap(g, input, { g: true, d: MOVES[id].height === 'low' }, 70); expect(g.f[1].hp).toBe(MAX_HP);

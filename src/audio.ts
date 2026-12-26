@@ -84,6 +84,7 @@ export function play(sim: Sim) {
       case 'guard': tone(420, 210, 0.07, 0.28, 'triangle'); hiss(1500, 2, 0.05, 0.28, 900); break;
       case 'land': tone(95, 38, 0.24, 0.8); hiss(420, 0.7, 0.18, 0.4, 120, 'lowpass'); break;
       case 'grab': hiss(700, 1, 0.09, 0.3, 350); break;
+      case 'hoist': if (e.what === 'toss') { hiss(500, 0.7, 0.4, 0.4, 2600); drum(0, 0.8); } else tone(240, 420, 0.25, 0.14, 'triangle'); break;
       case 'cart': if (e.what === 'kick') { drum(0, 0.9); tone(880, 640, 0.18, 0.16, 'triangle'); hiss(500, 0.5, 0.6, 0.3, 1400); } else tone(420, 300, 0.12, 0.1, 'triangle'); break;
       case 'power': if (e.what === 'full') { tone(520, 780, 0.12, 0.22, 'triangle'); tone(780, 1040, 0.22, 0.22, 'triangle', 0.1); } else if (e.what === 'zen') { tone(262, 260, 1.4, 0.2); tone(524, 521, 1, 0.08); tone(786, 780, 0.6, 0.04); } else tone(150, 110, 0.12, 0.2, 'square'); break;
       case 'super': hiss(400, 0.8, 0.5, 0.45, 3200); tone(70, 210, 0.5, 0.5, 'triangle'); drum(0.02); drum(0.5, 0.6); break;

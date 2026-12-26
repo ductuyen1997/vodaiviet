@@ -247,7 +247,8 @@ export class AI {
       } else if (r < 0.1) { this.press({ p: true, k: true }); return; }
       else if (r < 0.24) { this.press({ f: true, k: true }); return this.hold({}, cfg.idle); }
     }
-    if ((CHARS[me.char].typist || CHARS[me.char].rope || CHARS[me.char].hand) && dist > 1.15 && dist < 1.8) {
+    if (CHARS[me.char].rope && dist > 0.8 && dist < 1.7 && !op.low && this.rnd() < 0.05) return this.press({ k: true, g: true });
+    if ((CHARS[me.char].typist || CHARS[me.char].rope && !CHARS[op.char].palm || CHARS[me.char].hand) && dist > 1.15 && dist < 1.8) {
       // bàn phím dài hơn tay một chút: đánh ở mép tầm
       if (r < 0.18) { this.combo('p'); return; }
       if (r < 0.32) { this.press({ f: true, p: true }); return this.hold({}, cfg.idle); }
@@ -268,6 +269,8 @@ export class AI {
       else this.press({ p: true, k: true });
       return;
     }
+    if (setOf(me).KG === 'faceK' && dist > 1.7 && dist < 3 && !op.low && this.rnd() < 0.02) return this.press({ k: true, g: true });
+    if (setOf(me).KG === 'legbar' && dist > 0.9 && dist < 1.8 && this.rnd() < 0.04) return this.press({ k: true, g: true });
     if (setOf(me).S === 'armbar' && dist > 0.9 && dist < 1.9 && !op.low && r > 0.95) return this.press({ p: true, k: true });
     if (dist > 2.3) {
       if (r < 0.45) this.tap2({ f: true }); else if (r < 0.85) this.hold({ f: true }, 14); else this.hold({}, cfg.idle);

@@ -1,6 +1,6 @@
 /** Dựng cảnh, camera bám hai võ sĩ, tia lửa và bụi. Chỉ đọc trạng thái trận đấu, không sửa. */
 import * as THREE from 'three';
-import { HORSE, LASH, SWOOP, ARMBAR, BOT, MOB, CHOKE, CLIMB, CLINCH, CREW, GARLIC, RNC, SCISSOR, SPEAR, SQUAD, ZAP, ZEN, type Sim } from '../sim/sim';
+import { HOIST, HORSE, LASH, SWOOP, ARMBAR, LEGBAR, POUND, BOT, MOB, CHOKE, CLIMB, CLINCH, CREW, GARLIC, RNC, SCISSOR, SPEAR, SQUAD, ZAP, ZEN, type Sim } from '../sim/sim';
 import { CHARS, type CharId } from '../sim/chars';
 import { Rig, type Look } from './rig';
 import { PLACES, type PlaceId } from './places';
@@ -74,12 +74,12 @@ export type Quality = 0 | 1 | 2;
 /** chi vẽ vệt trong lúc đòn đang vung */
 const LIMB: Record<MoveId, 'lh' | 'rh' | 'lf' | 'rf' | 'wp'> = {
   jab: 'lh', cross: 'rh', finishP: 'lh', finishK: 'rf', elbow: 'rh', lowP: 'lh', upper: 'rh', highK: 'rf', sideK: 'lf', spinK: 'rf',
-  sweep: 'rf', flyK: 'lf', groundP: 'rh', throwF: 'rh', throwB: 'rh', scissor: 'lf', shinK: 'lf',
+  sweep: 'rf', flyK: 'lf', groundP: 'rh', throwF: 'rh', throwB: 'rh', gnp: 'rh', scissor: 'lf', shinK: 'lf',
   thrust: 'wp', slash: 'wp', chop: 'wp', lunge: 'wp', poke: 'wp', poleUp: 'wp', poleSpin: 'wp', poleSweep: 'wp', rush: 'wp', hurl: 'rh', ride: 'wp', stomp: 'rf',
-  palm: 'lh', palm2: 'rh', twinPalm: 'rh', qi: 'rh', zap: 'rh', choke: 'rh', roundK: 'rf', lowK: 'rf', teep: 'lf', backElbow: 'rh', clinch: 'rh', climb: 'rh', fanSlap: 'rh', garlic: 'rh', fan: 'rh', armbar: 'rh', rnc: 'rh',
+  palm: 'lh', palm2: 'rh', twinPalm: 'rh', qi: 'rh', zap: 'rh', choke: 'rh', roundK: 'rf', lowK: 'rf', teep: 'lf', faceK: 'rf', backElbow: 'rh', clinch: 'rh', climb: 'rh', fanSlap: 'rh', garlic: 'rh', fan: 'rh', armbar: 'rh', legbar: 'rh', rnc: 'rh',
   cane1: 'wp', cane2: 'wp', cane3: 'wp', caneT: 'wp', caneL: 'wp', caneU: 'wp', caneS: 'wp', caneG: 'wp', spinB: 'wp', lash: 'wp', mob: 'wp', swingK: 'lf', hopK: 'lf', ramK: 'lf', cotK: 'rf',
   key1: 'wp', key2: 'wp', key3: 'wp', keyT: 'wp', keyL: 'wp', keyU: 'wp', keyB: 'wp', keyG: 'wp', keyS: 'wp', bot: 'wp',
-  toe1: 'rf', toe2: 'lf', toe3: 'lf', toeT: 'lf', toeL: 'rf', toeU: 'rf', toeK: 'rf', toeJ: 'rf', toeS: 'rf', toeF: 'rf', toeB: 'rf', toeG: 'lf', toeX: 'lf', swoop: 'lf',
+  toe1: 'rf', toe2: 'lf', toe3: 'lf', toeT: 'lf', toeL: 'rf', toeU: 'rf', toeK: 'rf', toeJ: 'rf', toeS: 'rf', toeF: 'rf', toeB: 'rf', toeG: 'lf', toeX: 'lf', toeH: 'lf', swoop: 'lf',
   hip1: 'rf', hip2: 'lf', hip3: 'lf', hipT: 'rf', hipL: 'rf', hipU: 'rf', hipK: 'rf', hipJ: 'rf', hipS: 'rf', hipF: 'lf', hipB: 'rf', hipG: 'lf', headS: 'lf', horse: 'rf',
 };
 
@@ -334,6 +334,8 @@ export class View {
         if (e.what === 'throw') { this.pulse(e.x, e.y, e.z, 0xf2c12e); this.stage.cheer(1.2); }
         else if (e.what === 'pick') this.pulse(e.x, 0.6, e.z, 0xf2c12e);
         else { this.burst(e.what === 'stick' ? 16 : 8, e.x, 0.08, e.z, 0xffc070, 2.6, 0.022, 6, 0.8); this.sprite(false, e.x, 0.14, e.z, 0.6, 0.6, 0xd9b78e); if (e.what === 'stick') this.shake = Math.max(this.shake, 0.04); }
+      } else if (e.type === 'hoist') {
+        this.pulse(e.x, e.y, e.z, 0xf2c12e); this.stage.cheer(e.what === 'toss' ? 1.6 : 0.7);
       } else if (e.type === 'cart') {
         if (e.what === 'sit') this.pulse(e.x, 0.6, e.z, 0xf2c12e); else this.sprite(false, e.x, 0.14, e.z, 0.6, 0.6, 0xd9b78e);
       } else if (e.type === 'garlic') {
@@ -453,10 +455,16 @@ export class View {
     if (kn) { extra = (sim.onLeft(kn.id) ? 1 : -1) * 0.35 * Math.sin(Math.PI * Math.min(1, kn.t / CLINCH.total)); want = 3.4 * narrow; fy = 1.08; height = 1.4; }
     const hr = sim.f.find(f => f.state === 'throwing' && f.move === 'horse');
     if (hr) { extra = (sim.onLeft(hr.id) ? 1 : -1) * 0.45 * Math.sin(Math.PI * Math.min(1, hr.t / HORSE.total)); want = 3.7 * narrow; fy = 0.88; height = 1.75; }
+    const ho = sim.f.find(f => f.state === 'throwing' && f.move === 'toeH');
+    if (ho && ho.t < HOIST.toss + 6) { extra = (sim.onLeft(ho.id) ? 1 : -1) * 0.3 * Math.sin(Math.PI * Math.min(1, ho.t / HOIST.total)); const up = THREE.MathUtils.smoothstep(ho.t, HOIST.grab, HOIST.up); want = (4 + up * 1.4) * narrow; fy = 1.05 + up * 0.65; height = 1.5 + up * 0.2; }
     const la = sim.f.find(f => f.state === 'throwing' && f.move === 'lash');
     if (la) { extra = (sim.onLeft(la.id) ? 1 : -1) * 0.38 * Math.sin(Math.PI * Math.min(1, la.t / LASH.total)); want = (la.t < LASH.last ? 3 : 3.6) * narrow; fy = 1.02; height = 1.6; }
     const gl = sim.f.find(f => f.state === 'throwing' && f.move === 'garlic');
     if (gl) { extra = (sim.onLeft(gl.id) ? 1 : -1) * 0.3 * Math.sin(Math.PI * Math.min(1, gl.t / GARLIC.total)); want = (gl.t < GARLIC.out ? 2.2 : 3.2) * narrow; fy = gl.t < GARLIC.out ? 1.3 : 1.05; height = 1.5; }
+    const gp = sim.f.find(f => f.state === 'throwing' && f.move === 'gnp');
+    if (gp) { const u = THREE.MathUtils.smoothstep(gp.t, POUND.slam, POUND.mount + 6) * (1 - THREE.MathUtils.smoothstep(gp.t, POUND.release, POUND.total)); want = (3.7 - u * 0.6) * narrow; fy = 0.98 - u * 0.24; height = 1.4 + u * 0.15; extra = (sim.onLeft(gp.id) ? 1 : -1) * 0.4 * u; }
+    const lb = sim.f.find(f => f.state === 'throwing' && f.move === 'legbar');
+    if (lb) { const u = THREE.MathUtils.smoothstep(lb.t, LEGBAR.slam - 2, LEGBAR.sit + 6) * (1 - THREE.MathUtils.smoothstep(lb.t, LEGBAR.release, LEGBAR.total)); want = (3.7 - u * 0.7) * narrow; fy = 0.98 - u * 0.55; height = 1.4 + u * 0.1; extra = (sim.onLeft(lb.id) ? 1 : -1) * 0.35 * u; }
     const ab = sim.f.find(f => f.state === 'throwing' && f.move === 'armbar');
     if (ab) { const u = THREE.MathUtils.smoothstep(ab.t, ARMBAR.grab, ARMBAR.sit) * (1 - THREE.MathUtils.smoothstep(ab.t, ARMBAR.release, ARMBAR.total)); want = (3.7 - u * 0.5) * narrow; fy = 0.98 - u * 0.5; height = 1.4 + u * 0.35; extra = 0.45 * u; }
     const rn = sim.f.find(f => f.state === 'throwing' && f.move === 'rnc');
@@ -567,6 +575,11 @@ export class View {
       if (tied && a.move === 'rnc') {
         if (doing) { r.feel(t > RNC.wrap && t < RNC.release ? 'strain' : 'calm', 0.3 * S(t, RNC.first, RNC.last) * (1 - S(t, RNC.release, RNC.total))); r.clasp(t > RNC.turn && t < RNC.release + 5, t > RNC.turn && t < RNC.release + 5); }
         else { r.feel(t < RNC.turn ? 'calm' : t < RNC.first ? 'strain' : t < RNC.last ? 'choke' : 'out', S(t, RNC.wrap, RNC.tap) * (1 - 0.75 * S(t, RNC.last, RNC.release + 20))); r.clasp(t > RNC.turn && t < RNC.last + 30, t > RNC.turn && t < RNC.last + 30); }
+      } else if (tied && a.move === 'gnp') {
+        r.feel(t < POUND.slam ? 'calm' : doing ? (t < POUND.release ? 'strain' : 'calm') : v.hp <= 0 ? 'out' : t < POUND.last ? 'strain' : 'choke', 0); r.clasp(false, false);
+      } else if (tied && a.move === 'legbar') {
+        r.feel(t < LEGBAR.slam ? 'calm' : doing ? (t < LEGBAR.release ? 'strain' : 'calm') : t < LEGBAR.snap ? 'strain' : 'choke', doing ? 0 : 0.35 * S(t, LEGBAR.lock, LEGBAR.snap));
+        r.clasp(doing && t > 3 && t < LEGBAR.release, doing && t > 3 && t < LEGBAR.release);
       } else if (tied && a.move === 'armbar') {
         r.feel(t < ARMBAR.slam ? 'calm' : doing ? (t < ARMBAR.release ? 'strain' : 'calm') : t < ARMBAR.snap ? 'strain' : 'choke', doing ? 0 : 0.35 * S(t, ARMBAR.lock, ARMBAR.snap));
         r.clasp(doing && t > 3 && t < ARMBAR.release, doing && t > 3 && t < ARMBAR.release);
